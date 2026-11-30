@@ -18,7 +18,10 @@ from __future__ import annotations
 import re
 
 BACKLOG = "backlog.md"
-FILES = (BACKLOG,)
+# Empty: the core refuses each file named here that has no node table, and a
+# backlog.md of free-form lines (no `## Nodes` section) is valid. extra_rows
+# reads the file, and extra_checks refuses a `## Nodes` section without a table.
+FILES = ()
 OPEN_CAP = 25  # operator direction 2026-09-21
 SEVERITY_WEIGHT = {"Critical": 3, "Major": 2, "Minor": 1}  # operator decision 2026-09-22
 TIER_COST = {"A": 3, "B": 2, "C": 1}  # operator decision 2026-09-22
@@ -45,7 +48,18 @@ def model_optional(row) -> bool:
 
 
 def extra_rows(graph, core) -> list:
+    """The rows of backlog.md's node table. The file is read here, into
+    graph.docs, so the archive pass and the conflict-marker check see it. A
+    file with no `## Nodes` section holds free-form lines and no rows."""
+    if BACKLOG not in graph.docs:
+        doc = core.read_doc(graph.root / BACKLOG)
+        if doc is not None:
+            graph.docs[BACKLOG], graph.newlines[BACKLOG] = doc
     return core.parse_rows(graph.docs.get(BACKLOG, []), BACKLOG, graph.malformed)
+
+
+def has_nodes_section(lines) -> bool:
+    return any(line.startswith("## ") and line[3:].strip() == "Nodes" for line in lines)
 
 
 def contract_rows(graph, core) -> list:
@@ -185,6 +199,9 @@ def inbox_defects(graph, core) -> list[str]:
 
 def extra_checks(graph, core) -> list[str]:
     defects = []
+    backlog = graph.docs.get(BACKLOG, [])
+    if has_nodes_section(backlog) and core.find_table(backlog, "Nodes", core.NODE_HEADER) is None:
+        defects.append(f"{BACKLOG}: no node table under `## Nodes`")
     open_rows = sum(1 for r in graph.rows if not r.closed)
     if open_rows > OPEN_CAP:
         defects.append(f"graph.md: {open_rows} open rows; cap is {OPEN_CAP} (run archive)")
@@ -320,13 +337,23 @@ def has_contract(graph, row, core) -> bool:
     return row.capability in core.CAPABILITIES and fields is not None and all(fields.get(f) for f in core.CONTRACT_FIELDS)
 
 
+def moved_line(line: str, source: list[str], destination: list[str], core) -> str:
+    """The row `line` as it lands in `destination`: verbatim, except that a
+    row from a Tier table moved into a Capability table takes the mapped
+    capability value (the rule of the core trim)."""
+    if core.node_header(source) != core.TIER_HEADER or core.node_header(destination) != core.NODE_HEADER:
+        return line
+    cells = core.split_cells(line)
+    if len(cells) == len(core.NODE_HEADER):
+        cells[4] = core.TIER_CAPABILITY.get(cells[4], cells[4])
+    return core.normal(cells)
+
+
 def rebalance(graph, docs, core) -> list[str]:
     """Closed backlog rows go to history; graph.md's open rows become the pinned
     rows plus the top of the rank, ready rows first, contracted rows only.
-    Every moved line goes through core.remap_row_line, so a row leaving a
-    Tier or Model table takes its mapped capability value, and every insert
-    lands capability values in a Capability table — a legacy destination
-    table is migrated (see core.insert_table_lines)."""
+    Every moved line goes through moved_line, so a Tier row that lands in a
+    Capability table takes its mapped capability value."""
     moves = []
     closed_backlog = [r for r in graph.extra if r.closed]
     done = {r.id for r in graph.all_rows() if r.state == "DONE"}
@@ -338,18 +365,12 @@ def rebalance(graph, docs, core) -> list[str]:
     keep = {r.id for r in pinned} | {r.id for r in eligible[: max(0, OPEN_CAP - len(pinned))]}
     out_rows = [r for r in graph.rows if not r.closed and r.id not in keep]
     in_rows = [r for r in eligible if r.file == BACKLOG and r.id in keep]
-    # Read the moved lines and delete them from their source files by their
-    # original text BEFORE any insert: inserting into a legacy table migrates
-    # that table, rewriting its rows' values, and when one file is both source
-    # and destination — backlog.md gives its closed and taken rows and receives
-    # the demoted ones — a post-insert deletion would match stale pre-migration
-    # text and leave the moved rows duplicated.
-    moved_hist = [core.remap_row_line(docs[BACKLOG][r.index], core.node_header(docs[BACKLOG]), core.NODE_HEADER)
-                  for r in closed_backlog]
-    moved_out = [core.remap_row_line(docs[core.GRAPH][r.index], core.node_header(docs[core.GRAPH]), core.NODE_HEADER)
-                 for r in out_rows]
-    moved_in = [core.remap_row_line(docs[BACKLOG][r.index], core.node_header(docs[BACKLOG]), core.NODE_HEADER)
-                for r in in_rows]
+    # Read the moved lines before any deletion or insert changes a line index.
+    history = docs[core.HISTORY] if core.HISTORY in docs else core.history_skeleton(graph)
+    backlog = docs[BACKLOG] if BACKLOG in docs else backlog_skeleton(graph, core)
+    moved_hist = [moved_line(docs[BACKLOG][r.index], backlog, history, core) for r in closed_backlog]
+    moved_out = [moved_line(docs[core.GRAPH][r.index], docs[core.GRAPH], backlog, core) for r in out_rows]
+    moved_in = [moved_line(docs[BACKLOG][r.index], backlog, docs[core.GRAPH], core) for r in in_rows]
     for name, rows in ((core.GRAPH, out_rows), (BACKLOG, in_rows + closed_backlog)):
         targets = [r.line for r in rows]
         if targets:

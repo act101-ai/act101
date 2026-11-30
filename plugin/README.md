@@ -66,22 +66,22 @@ One entry per directory in `skills/`; each skill's own file carries its tier and
 - `code-review` — Review code for bugs, complexity, unused symbols, and structural issues using AST-aware analysis
 - `dead-in-production` — Safely remove code: statically unreferenced ∩ never covered by tests ∩ never executed in production
 - `deepening-survey` — Survey for shallow modules (wide interface, little implementation) and rank the deepenings worth making, each gated by `simulate`
-- `define-work` — Turn a request into a design document with no open question, in a mergeable pull request, before any code is written: repo recon, questions only when they pass the question test, the author's own checks, one audit by a fresh reviewer, and the operator's approval before anything is built
-- `deliver-work` — Take finished work to a reviewed, CI-green pull request: every CI check run locally, an adversarial branch review, the PR with its evidence, CI watched to green; merges and discards only on the operator's request
-- `execute-work` — Run a work graph to completion: ready nodes scheduled in parallel, each node planned and implemented test-first in its own checkout through its acceptance check and a verification stage, kept or discarded, archived, and the finished branch handed to delivery
+- `define-work` — Turn a request into a design document and the first rows of the decisions ledger (`decisions.md`), before any code is written: repo recon, no questions (each open choice is a proposed row with a recommendation), and nothing built before the operator approves the rows at Gate 1
+- `deliver-work` — Take finished work to one pull request and one CI round: the branch review when execution has not run it, the PR opened one time with its evidence, at most two fix pushes; merges and discards only on the operator's authorization
+- `execute-work` — Run a work graph to completion: ready nodes scheduled in parallel, each node implemented test-first in its own checkout through its acceptance check and kept (after three failed attempts it is blocked with its commits and an `open` row in the decisions ledger; nothing is discarded), archived, one whole-branch review with one fix pass, Gate 2, and the finished branch handed to delivery
 - `diagnose-defect` — Find a defect's root cause and fix it test-first: a deterministic reproduction, the code path read end to end, ranked hypotheses, a bisect for regressions, a fix at the cause, and the same mechanism found elsewhere
 - `health-check` — Trend-aware code-health snapshot: what's getting worse, periodic quality check
 - `hot-path-refactor` — Rank refactor targets by runtime profile hotness × static complexity and coupling
 - `migration-assessment` — Assess migration/port readiness: what makes this codebase hard to rewrite
 - `onboarding-map` — Guided reading order for an unfamiliar codebase, annotated with ownership and risk
-- `plan-work` — Plan work as a resumable work graph: nodes with contracts, dependencies and fixed acceptance checks, cut from an approved design, validated, reviewed and delivered in a mergeable pull request
+- `plan-work` — Plan work as a resumable work graph: vertical-slice nodes with contracts, dependencies and one acceptance command each, cut from a design, validated, and approved by the operator at Gate 1; the pull request opens at delivery
 - `port-verify` — Gate a cross-language port for correctness: behavioral equivalence, contract parity, manifest drift
 - `refactor-receipt` — Emit durable content-addressed receipts proving a refactor was verified
 - `refactoring` — Semantic refactoring with preview and undo: rename, extract, inline, move
 - `safe-to-merge` — Deterministic merge verdict (MERGE / REVIEW / BLOCK / UNKNOWN) over every changed function via `act gate`
 - `security-surface` — AppSec surface report: dangerous constructs, secret-touching code, source→sink taint flows
 - `verify-refactor` — Verify a refactor preserved behavior: contract, side-effect, and CFG-equivalence checks
-- `work-graph` — Shared work-graph format, templates, ledger contract, full machinery and scripts used by `plan-work` and `execute-work` (not directly invocable; no SKILL.md by design)
+- `work-graph` — Shared process rules (the decisions ledger `decisions.md`, the two gates, the one review), work-graph format, templates, ledger contract, full machinery and scripts used by `define-work`, `plan-work`, `execute-work` and `deliver-work` (not directly invocable; no SKILL.md by design)
 - `where-bugs-live` — Find the riskiest code by combining churn, complexity, co-change coupling, and ownership
 
 ## Commands

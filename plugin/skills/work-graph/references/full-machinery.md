@@ -4,8 +4,12 @@ These rules add to the core for a graph that keeps its rows in `graph.md`.
 With another ledger none of this applies.
 
 - **Open rows and backlog.** `graph.md` holds at most 25 open rows.
-  `backlog.md` holds the open rows that wait for a slot; a closed row in it is
-  a defect, because closed rows go to `history.md`.
+  `backlog.md` holds the open rows that wait for a slot, and the findings
+  that do not block; a closed row in it is a defect, because closed rows go
+  to `history.md`.
+- **A finding that does not block** is one row in `backlog.md`, with
+  Capability `—` and no contract (`graph-format.md` §1). The report lists
+  it.
 - **Refill.** After it trims the closed rows, archiving makes the open rows of
   `graph.md` the `IN-PROGRESS` rows plus the top of the work order, ready
   rows first. The work order is: the **Next** ids, then mechanism heads by
@@ -26,13 +30,15 @@ With another ledger none of this applies.
     `harness`, `corpus`, `docs` or `process`, its Severity is not
     `Critical`, `Major` or `Minor`, or its Width is not a number.
   - `findings-inbox/MECHANISMS.md` lists the mechanism keys
-    (`| Key | Tier | Definition |`, tier `A`, `B`, `C` or `-`). A key names
-    the mechanism behind a defect, never the language it was found in. Add a
-    new key in the same commit as the first row that uses it.
+    (`| Key | Tier | Definition |`, tier `A`, `B`, `C` or `-`). The tier is
+    only the cost weight in a head's score. It selects no process: every
+    node runs the same way. A key names the mechanism behind a defect, never
+    the language it was found in. Add a new key in the same commit as the
+    first row that uses it.
+  - A row of Kind `process` closes by deleting the rule it names.
   - Archiving ingests new inbox rows into `backlog.md` and writes
     `findings/<id>.md`. A finding row waits there with Capability `—` until
-    the controller writes its contract and sets its Capability, at resume,
-    when the stuck nodes are decided.
+    the controller writes its contract and sets its Capability.
   - Archiving creates one mechanism head `M-n` per key with two or more open
     members (tiers `A`–`C`; not `-`, not `unique`). The head is one node; the
     controller writes its contract, whose Files and Acceptance cover every
@@ -40,3 +46,7 @@ With another ledger none of this applies.
     score is its members' severity weight (Critical 3, Major 2, Minor 1) over
     its tier cost (A 3, B 2, C 1). When the head is `DONE`, archiving closes
     its members.
+- **Several loops.** Never merge another loop's branch. When the operator
+  runs a session that coordinates several loops, report each cross-loop
+  event (inbox appended, PR merged, mechanism key added) to it in one
+  message, and do not wait for an answer.

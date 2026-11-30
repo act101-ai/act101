@@ -14,10 +14,17 @@ skills. Standard library only.
                      the node table (check, ready, status; archive then moves only
                      old Log entries)
 
+    work_graph.py start|keep|block|log|decide|approve|brief|report <graph.md> ...
+                                       run the nodes and keep the decisions ledger: these
+                                       commands, and the citation check of `check`, are in
+                                       work_graph_run.py
+
 A graph directory holds graph.md (header, node table, Log), nodes/<id>.md (one
-contract per node) and history.md (closed rows and old Log entries). When the
-module work_graph_full.py is beside this file, it adds the backlog and the
-findings machinery; this file is the same in every repo that ships the skill.
+contract per node), history.md (closed rows and old Log entries) and
+decisions.md (the decisions ledger: one table row per decision, with the ids
+D1, D2, ...). `check` validates decisions.md when it exists. When the module
+work_graph_full.py is beside this file, it adds the backlog and the findings
+machinery; this file is the same in every repo that ships the skill.
 """
 
 from __future__ import annotations
@@ -37,16 +44,11 @@ STATE_RE = re.compile(r"^(TODO|PLANNED|IN-PROGRESS|DONE|BLOCKED\(.+\)|DROPPED\(.
 CAPABILITIES = ("lookup", "mechanical", "implementation", "judgment")
 NONE = "—"
 NODE_HEADER = ("ID", "Node", "Depends", "State", "Capability", "Refs")
-# Backward compatibility: a node table or ledger export written with the
-# older Tier or Model column loads, its values mapped to capabilities.
+# Backward compatibility: a node table or ledger export with the older Tier
+# column loads, its values mapped to capabilities.
 TIER_HEADER = ("ID", "Node", "Depends", "State", "Tier", "Refs")
-MODEL_HEADER = ("ID", "Node", "Depends", "State", "Model", "Refs")
 TIER_CAPABILITY = {"simple": "mechanical", "normal": "implementation", "demanding": "judgment"}
-MODEL_CAPABILITY = {"haiku": "mechanical", "sonnet": "implementation", "opus": "judgment"}
-LEGACY_HEADERS = (TIER_HEADER, MODEL_HEADER)
-LEGACY_VALUE_MAPS = {TIER_HEADER: TIER_CAPABILITY, MODEL_HEADER: MODEL_CAPABILITY}
-NODE_TABLE_HEADERS = (NODE_HEADER, TIER_HEADER, MODEL_HEADER)
-HEADER_ALIASES = {h: NODE_TABLE_HEADERS for h in NODE_TABLE_HEADERS}
+HEADER_ALIASES = {NODE_HEADER: (NODE_HEADER, TIER_HEADER), TIER_HEADER: (NODE_HEADER, TIER_HEADER)}
 LOG_HEADER = ("Date", "Event")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 SETTING_RE = re.compile(r"^\*\*([A-Za-z ]+):\*\*\s*(.*)$")
@@ -65,6 +67,20 @@ DEFAULT_PARALLEL = 3  # operator decision 2026-10-21
 
 GRAPH = "graph.md"
 HISTORY = "history.md"
+DECISIONS = "decisions.md"
+DECISION_HEADER = ("ID", "Date", "Decision", "By", "Reason", "State")
+DECISION_ID_RE = re.compile(r"^D[1-9]\d*$")
+DECISION_BY = ("operator", "author")
+DECISION_STATE_RE = re.compile(r'^(?:proposed|open|approved \d{4}-\d{2}-\d{2} ".+"|replaced by (D[1-9]\d*))$')
+
+USAGE = """\
+graph commands (this file):
+  check   <graph.md>     refuse a malformed graph or decisions ledger; one line per defect
+  ready   <graph.md>     the nodes to run now
+  status  <graph.md>     counts per state, the ready set, the schedule, stuck nodes
+  archive <graph.md> [--dry-run]
+                         move closed rows and old Log entries to history.md
+"""
 
 
 @dataclass
@@ -85,6 +101,22 @@ class Row:
 
 
 @dataclass
+class Decision:
+    id: str
+    date: str
+    decision: str
+    by: str
+    reason: str
+    state: str
+    index: int  # line index in decisions.md
+
+    @property
+    def kind(self) -> str:
+        """proposed, open, approved or replaced."""
+        return self.state.split(" ", 1)[0]
+
+
+@dataclass
 class Graph:
     path: Path
     docs: dict[str, list[str]]  # file name -> raw lines, as on disk
@@ -95,7 +127,7 @@ class Graph:
     log: list[tuple[str, str]]
     extra: list[Row] = field(default_factory=list)
     malformed: list[str] = field(default_factory=list)
-    ledger: bool = False  # rows came from a custom ledger's export (spec §4.7)
+    ledger: bool = False  # rows came from a custom ledger's export
     missing: bool = False
 
     @property
@@ -229,32 +261,22 @@ def parse_rows(lines: list[str], file: str, malformed: list[str]) -> list[Row]:
             malformed.append(f"{file}: malformed node row: {normal(cells)}")
             continue
         depends = [] if cells[2] in (NONE, "") else [d.strip() for d in cells[2].split(",")]
-        # A legacy table carries its own vocabulary: a capability value under a
-        # Tier or Model header is ambiguous durable state, so refuse it and name
-        # the migration (rewrite the header). Mapped legacy values load above.
-        if header in LEGACY_HEADERS and cells[4] in CAPABILITIES:
-            malformed.append(f"{file}: {cells[0]}: capability value '{cells[4]}' under a "
-                             f"legacy {header[4]} header - rewrite the table header to Capability")
-            continue
-        capability = LEGACY_VALUE_MAPS.get(header, {}).get(cells[4], cells[4])
+        capability = TIER_CAPABILITY.get(cells[4], cells[4]) if header == TIER_HEADER else cells[4]
         rows.append(Row(cells[0], cells[1], depends, cells[3], capability, cells[5], normal(cells), file, index))
     return rows
 
 
 def ledger_rows(data: object, malformed: list[str]) -> list[Row]:
-    """Rows from a custom ledger's normalized JSON export (spec §4.7)."""
+    """Rows from a custom ledger's normalized JSON export."""
     if not isinstance(data, list):
         malformed.append("rows: the export must be a JSON list of node objects")
         return []
-    legacy_keys = {"tier": TIER_CAPABILITY, "model": MODEL_CAPABILITY}
     rows = []
     for n, item in enumerate(data, 1):
         if not isinstance(item, dict):
             malformed.append(f"row {n}: not an object")
             continue
-        # capability wins; the older tier/model keys load with mapped values.
-        key = "capability" if "capability" in item else next(
-            (k for k in legacy_keys if k in item), "capability")
+        key = "tier" if "capability" not in item and "tier" in item else "capability"
         missing = [k for k in ("id", "depends", "state", key) if k not in item]
         if missing:
             malformed.append(f"row {n}: missing {', '.join(missing)}")
@@ -266,7 +288,7 @@ def ledger_rows(data: object, malformed: list[str]) -> list[Row]:
         depends = [str(d) for d in item["depends"]]
         node, refs = str(item.get("node", "")), str(item.get("refs", ""))
         value = str(item[key])
-        capability = legacy_keys.get(key, {}).get(value, value)
+        capability = TIER_CAPABILITY.get(value, value) if key == "tier" else value
         line = normal([node_id, node, ", ".join(depends) or NONE, str(item["state"]), value, refs])
         rows.append(Row(node_id, node, depends, str(item["state"]), capability, refs, line, "ledger"))
     return rows
@@ -283,7 +305,7 @@ def load(path: Path | str, docs: dict[str, list[str]] | None = None, rows: objec
     docs = dict(docs or {})
     newlines: dict[str, str] = {}
     ext = EXT if rows is None else None
-    for name in (GRAPH, HISTORY) + (tuple(ext.FILES) if ext else ()):
+    for name in (GRAPH, HISTORY, DECISIONS) + (tuple(ext.FILES) if ext else ()):
         doc = read_doc(path if name == GRAPH else path.parent / name)
         if doc is not None:
             newlines[name] = doc[1]
@@ -313,6 +335,59 @@ def load(path: Path | str, docs: dict[str, list[str]] | None = None, rows: objec
     if ext:
         graph.extra = ext.extra_rows(graph, sys.modules[__name__])
     return graph
+
+
+def decision_table(lines: list[str]) -> tuple[int | None, list[tuple[int, list[str]]]]:
+    """(the line index of the ledger's table header, (line index, cells) of each
+    row under it). The header index is None when the table is absent."""
+    head = next((i for i, raw in enumerate(lines)
+                 if raw.lstrip().startswith("|") and tuple(split_cells(raw.rstrip())) == DECISION_HEADER), None)
+    rows: list[tuple[int, list[str]]] = []
+    if head is not None:
+        for i in range(head + 1, len(lines)):
+            line = lines[i].rstrip()
+            if not line.lstrip().startswith("|"):
+                break
+            if not is_separator(line):
+                rows.append((i, split_cells(line)))
+    return head, rows
+
+
+def decisions(graph: Graph) -> list[Decision]:
+    """The well-formed rows of decisions.md; none when the file is absent."""
+    _, rows = decision_table(graph.docs.get(DECISIONS, []))
+    return [Decision(*cells, index=i) for i, cells in rows if len(cells) == len(DECISION_HEADER)]
+
+
+def decision_defects(graph: Graph) -> list[str]:
+    """One line per defect of decisions.md. A graph without the file is valid."""
+    if DECISIONS not in graph.docs:
+        return []
+    head, rows = decision_table(graph.docs[DECISIONS])
+    if head is None:
+        return [f"{DECISIONS}: no table with the header {normal(list(DECISION_HEADER))}"]
+    out = []
+    ids = {cells[0] for _, cells in rows if len(cells) == len(DECISION_HEADER)}
+    seen: set[str] = set()
+    for _, cells in rows:
+        if len(cells) != len(DECISION_HEADER):
+            out.append(f"{DECISIONS}: malformed row: {normal(cells)}")
+            continue
+        row_id, _, _, by, _, state = cells
+        if not DECISION_ID_RE.match(row_id):
+            out.append(f"{DECISIONS}: id {row_id} is not of the form D<n>")
+        elif row_id in seen:
+            out.append(f"{DECISIONS}: duplicate id {row_id}")
+        seen.add(row_id)
+        if by not in DECISION_BY:
+            out.append(f"{DECISIONS}: {row_id}: By {by} is not operator or author")
+        match = DECISION_STATE_RE.match(state)
+        if not match:
+            out.append(f"{DECISIONS}: {row_id}: State {state} is not proposed, open, "
+                       'approved YYYY-MM-DD "<operator\'s words>" or replaced by D<n>')
+        elif match.group(1) and match.group(1) not in ids:
+            out.append(f"{DECISIONS}: {row_id}: replaced by {match.group(1)} names no row")
+    return out
 
 
 def ext_for(graph: Graph):
@@ -521,8 +596,12 @@ def check(graph: Graph) -> list[str]:
             defects.append(f"Log entry {date} exceeds {LOG_ENTRY_CAP} characters")
     for date in old_log_dates(graph):
         defects.append(f"Log entry {date} is older than {LOG_WINDOW_DAYS} days before the newest entry (run archive)")
+    defects += decision_defects(graph)
     if ext_for(graph):
         defects += EXT.extra_checks(graph, sys.modules[__name__])
+    run = load_run()
+    if run:
+        defects += run.citation_defects(graph)
     return defects
 
 
@@ -630,11 +709,7 @@ def table_skeleton(section: str, header: tuple[str, ...]) -> list[str]:
 
 def insert_table_lines(lines: list[str], section: str, header: tuple[str, ...], new: list[str]) -> None:
     """Append `new` after the last row of the `header` table under `## section`;
-    add the section and the table at the end of the file when they are absent.
-    A legacy Tier or Model node table that receives node rows is migrated
-    first — header rewritten to Capability, existing values mapped — because
-    the appended rows carry capability values, which a legacy table refuses
-    on load. That rewrite is the migration its own refusal message names."""
+    add the section and the table at the end of the file when they are absent."""
     if not new:
         return
     head = find_table(lines, section, header)
@@ -643,19 +718,6 @@ def insert_table_lines(lines: list[str], section: str, header: tuple[str, ...], 
             lines.append("")
         lines.extend(table_skeleton(section, header))
         head = len(lines) - 2
-    elif header == NODE_HEADER:
-        found = tuple(split_cells(lines[head].rstrip()))
-        if found in LEGACY_HEADERS:
-            legacy = LEGACY_VALUE_MAPS[found]
-            lines[head] = "| " + " | ".join(NODE_HEADER) + " |"
-            row_i = head + 1
-            while row_i < len(lines) and lines[row_i].lstrip().startswith("|"):
-                if not is_separator(lines[row_i]):
-                    cells = split_cells(lines[row_i])
-                    if len(cells) == len(NODE_HEADER) and cells[4] in legacy:
-                        cells[4] = legacy[cells[4]]
-                        lines[row_i] = "| " + " | ".join(cells) + " |"
-                row_i += 1
     end = head + 1
     while end < len(lines) and lines[end].lstrip().startswith("|"):
         end += 1
@@ -667,20 +729,6 @@ def history_skeleton(graph: Graph) -> list[str]:
     return ([f"# {title} — History", "",
              "Closed node rows and Log entries moved from graph.md, verbatim. Append-only.", ""]
             + table_skeleton("Nodes", node_header(graph.docs.get(GRAPH, []))) + [""] + table_skeleton("Log", LOG_HEADER))
-
-
-def remap_row_line(line: str, from_header: tuple[str, ...], to_header: tuple[str, ...]) -> str:
-    """A node row moved from a table whose header is `from_header` into one whose
-    header is `to_header` takes the destination's vocabulary in the capability
-    column: a Tier or Model row moved into a Capability table is rewritten with
-    the mapped value; any other move stays verbatim."""
-    legacy = LEGACY_VALUE_MAPS.get(from_header)
-    if legacy is None or to_header != NODE_HEADER:
-        return line
-    cells = split_cells(line)
-    if len(cells) == len(NODE_HEADER):
-        cells[4] = legacy.get(cells[4], cells[4])
-    return normal(cells)
 
 
 def write_docs(graph: Graph, docs: dict[str, list[str]]) -> None:
@@ -695,8 +743,7 @@ def write_docs(graph: Graph, docs: dict[str, list[str]]) -> None:
 def trim(graph: Graph, docs: dict[str, list[str]]) -> list[str]:
     """Move closed rows of graph.md beyond the cap (oldest first, unless a ledger
     holds the rows) and Log entries beyond the window to history.md, verbatim,
-    except that a Tier or Model row takes its mapped capability value; a legacy
-    history table receiving the rows is migrated (see insert_table_lines)."""
+    except that a Tier row moved into a Capability table takes the mapped value."""
     lines = docs[GRAPH]
     closed = [] if graph.ledger else [r for r in graph.rows if r.closed]
     excess = closed[: max(0, len(closed) - CLOSED_CAP)]
@@ -705,9 +752,12 @@ def trim(graph: Graph, docs: dict[str, list[str]]) -> list[str]:
     if not excess and not old_log:
         return []
     history = docs.setdefault(HISTORY, history_skeleton(graph))
-    src = node_header(lines)
-    moved = [remap_row_line(lines[r.index], src, NODE_HEADER) for r in excess]
-    insert_table_lines(history, "Nodes", NODE_HEADER, moved)
+    moved = [lines[r.index] for r in excess]
+    if node_header(lines) == TIER_HEADER and node_header(history) == NODE_HEADER:
+        # A Capability destination takes each Tier value in its own vocabulary.
+        moved = [normal([TIER_CAPABILITY.get(c, c) if k == 4 else c for k, c in enumerate(split_cells(line))])
+                 for line in moved]
+    insert_table_lines(history, "Nodes", node_header(lines), moved)
     insert_table_lines(history, "Log", LOG_HEADER, [lines[i] for i, _ in old_log])
     for i in sorted([r.index for r in excess] + [i for i, _ in old_log], reverse=True):
         del lines[i]
@@ -734,13 +784,25 @@ def archive(graph: Graph, dry_run: bool = False) -> list[str]:
     return moves
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def build_parser() -> argparse.ArgumentParser:
+    """The parser of the graph commands. The run commands have their own (work_graph_run.py)."""
+    run = load_run()
+    parser = argparse.ArgumentParser(prog="work_graph.py", description=__doc__.splitlines()[0],
+                                     epilog=USAGE + ("\n" + run.USAGE if run else ""),
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=["check", "ready", "status", "archive"])
-    parser.add_argument("graph", type=Path)
+    parser.add_argument("graph", type=Path, help="the path of graph.md")
     parser.add_argument("--rows", help="a custom ledger's JSON export (file, or - for stdin)")
     parser.add_argument("--dry-run", action="store_true", help="archive: report the moves, write nothing")
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else list(argv)
+    run = load_run()
+    if run and argv and argv[0] in run.COMMANDS:
+        return run.main(argv)
+    args = build_parser().parse_args(argv)
     rows = None
     if args.rows is not None:
         text = sys.stdin.read() if args.rows == "-" else Path(args.rows).read_text(encoding="utf-8")
@@ -787,6 +849,21 @@ def load_full():
     spec = importlib.util.spec_from_file_location("work_graph_full", path)
     module = importlib.util.module_from_spec(spec)
     sys.modules["work_graph_full"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def load_run():
+    """work_graph_run.py from this file's directory: the run commands (start, keep,
+    block, log, decide, approve, brief, report) and the citation check. None when it is absent."""
+    if "work_graph_run" in sys.modules:
+        return sys.modules["work_graph_run"]
+    path = Path(__file__).resolve().parent / "work_graph_run.py"
+    if not path.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("work_graph_run", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["work_graph_run"] = module
     spec.loader.exec_module(module)
     return module
 
