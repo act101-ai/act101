@@ -52,12 +52,12 @@ def marketplace_install_smoke() -> None:
         env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
 
         run("claude", "plugin", "marketplace", "add", str(ROOT), env=env)
-        run("claude", "plugin", "install", "act-lite@act101-marketplace", env=env)
+        run("claude", "plugin", "install", "act-lite@act101", env=env)
         installed = run("claude", "plugin", "list", "--json", env=env)
-        assert "act-lite@act101-marketplace" in installed, installed
+        assert "act-lite@act101" in installed, installed
 
         run("codex", "plugin", "marketplace", "add", str(ROOT), env=env)
-        run("codex", "plugin", "add", "act-lite@act101-marketplace", env=env)
+        run("codex", "plugin", "add", "act-lite@act101", env=env)
         installed = run("codex", "plugin", "list", "--json", env=env)
         assert "act-lite" in installed, installed
 
