@@ -262,11 +262,11 @@ register_claude_plugin() {
         echo "  'claude plugin marketplace add' failed; skipping registration."
         return 1
     fi
-    run_cmd claude plugin marketplace update act101 || true
-    if ! run_cmd claude plugin install act101@act101; then
+    run_cmd claude plugin marketplace update act101-marketplace || true
+    if ! run_cmd claude plugin install act101@act101-marketplace; then
         echo "  'claude plugin install' failed. Try manually:"
-        echo "    claude plugin marketplace update act101"
-        echo "    claude plugin install act101@act101"
+        echo "    claude plugin marketplace update act101-marketplace"
+        echo "    claude plugin install act101@act101-marketplace"
         return 1
     fi
     return 0
@@ -514,8 +514,8 @@ for host in $DETECTED; do
                         esac
                     else
                         echo "  Register later: claude plugin marketplace add act101-ai/act101"
-                        echo "                  claude plugin marketplace update act101"
-                        echo "                  claude plugin install act101@act101"
+                        echo "                  claude plugin marketplace update act101-marketplace"
+                        echo "                  claude plugin install act101@act101-marketplace"
                     fi
                     ;;
             esac

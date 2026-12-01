@@ -14,7 +14,7 @@ AST-aware code transformer for AI agents. Analysis, refactoring, and verificatio
 
 ```
 claude plugin marketplace add act101-ai/act101
-claude plugin install act101@act101
+claude plugin install act101@act101-marketplace
 ```
 
 ### Codex
