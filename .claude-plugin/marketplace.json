@@ -1,6 +1,6 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
-  "name": "act101",
+  "name": "act101-marketplace",
   "description": "AST-aware code transformation tools for AI agents. 141 refactoring operations across 41 languages.",
   "owner": {
     "name": "Kage Martin",
