@@ -121,7 +121,7 @@ source, register the plugin directly with Claude Code:
 
 ```bash
 claude plugin marketplace add act101-ai/act101
-claude plugin install act101@act101-marketplace
+claude plugin install act101@act101
 ```
 
 The plugin starts `act mcp serve` using the `act` binary already on your `PATH`. Install
