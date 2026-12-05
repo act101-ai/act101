@@ -1,0 +1,9 @@
+{
+  "name": "zygo-hud",
+  "version": "1.0.0",
+  "description": "The zygo status line segments of line 1: work, model, context, spend, cache, run time and the other segments of the HUD.",
+  "author": {
+    "name": "zygo"
+  },
+  "license": "MIT"
+}

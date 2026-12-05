@@ -1,0 +1,48 @@
+# The zygo part of the plugin (plugin host design PH§6.7). It replaces the module `mail` (PH§6.1; PH-21) and the crate
+# `zygo-mail-sync` (PH-22): the MCP tools `mail_send`, `mail_read` and `mail_list`, the verb `mail` (with `watch` and
+# `sync`) and the line 1 segments `name` and `mail`, gated by the `[features]` key `mail` (D21). The mail stays in
+# today's folder: the root `workspace` is the workspace state folder, `<workspace>/<id>/mail/` (PH§6.6, PH-C1); `fs =
+# ["workspace"]` also gives the root `workspace-cache`, the workspace cache folder that holds the side-branch worktree
+# of mail sync (`<cache>/<id>/mail-sync`). The rights are the rights of D45 (host-extension.md §3).
+name = "zygo-mail"
+version = "1.0.0"
+interface = [1]
+wasm = "plugin.wasm"
+toggle = "mail"
+fs = ["workspace"]
+# The wake after a send or an import runs `zygo mail wake` (M§7.3); the sync child is `zygo mail sync --ws-id <id>
+# --background`, started detached (`spawn.start`, D44). git (`git-ext`, D46) runs the side branch and the anonymous
+# `ls-remote` of the public check; `probe` reads the identity of the sync state folder; `secrets` is the secret pass.
+exec = ["zygo", "tmux"]
+inherit_env = ["zygo", "tmux"]
+zygo_verbs = ["mail"]
+git = true
+probe = true
+env = ["ZYGO_WORKSPACE", "ZYGO_PANE", "ZYGO_SESSION", "TMUX"]
+config = ["mail"]
+
+# Each limit is the sum of the bounds the moved code takes today, plus 500 ms, under the cap (host-extension.md §3).
+[limits]
+# The cap: the shared `mail/lock` wait (MAIL_LOCK_WAIT, 2 s) and the wake (`wake::after_send`), whose lock has no bound;
+# a send to `<name>@<host>` adds the secret pass (S§8.6) under the same cap.
+"tool.mail_send" = 30000
+# MAIL_LOCK_WAIT 2000 ms (`crates/zygo-workspace/src/mail/mod.rs:26`) + 500 ms.
+"tool.mail_read" = 2500
+# No lock: the reads of `new/`, `workspace.json`, the `[mail]` section and the member cache (`remote`); the default 2 s.
+# A verb call in CLI mode (`zygo mail watch`, `zygo mail sync`) has no time limit (D43).
+"tool.mail_list" = 2000
+
+[contributes]
+tools = ["mail_send", "mail_read", "mail_list"]
+verbs = ["mail"]
+segments = ["name", "mail"]
+
+# The declaration of each segment (M§9a, SL§6.1, SL§6.4), the table of the frame (`zygo_core::module::PLUGIN_SEGMENTS`):
+# both are pinned, on line 1.
+[segment.name]
+pinned = true
+slots = { "name" = "bold" }
+
+[segment.mail]
+pinned = true
+slots = { "mail" = "yellow" }

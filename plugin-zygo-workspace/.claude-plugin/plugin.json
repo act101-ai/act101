@@ -1,0 +1,9 @@
+{
+  "name": "zygo-workspace",
+  "version": "1.0.0",
+  "description": "zygo workspaces: the MCP tool workspace_down, which stops the workspace of a pane member.",
+  "author": {
+    "name": "zygo"
+  },
+  "license": "MIT"
+}

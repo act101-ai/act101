@@ -1,0 +1,9 @@
+{
+  "name": "zygo-mail",
+  "version": "1.0.0",
+  "description": "zygo workspace mail: the MCP tools mail_send, mail_read and mail_list, the verb mail, and the status line segments name and mail.",
+  "author": {
+    "name": "zygo"
+  },
+  "license": "MIT"
+}
