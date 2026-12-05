@@ -26,9 +26,9 @@ in the session.
 
 2. **Review,** only when no Log has a `completion review` entry (Small
    work): the review, its fix pass and the full floor (common §9, §7).
-   Without a graph, write the reviewer's brief by hand: the diff range,
-   the request, and the rules and severity scale of common §9. The backlog
-   lines go in the PR body.
+   The reviewer is a `judgment` subagent; without a graph, write its
+   brief by hand: the diff range, the request, and the rules and
+   severity scale of common §9. The backlog lines go in the PR body.
 
 3. **Read the CI configuration** one time, to know what a push starts
    (triggers, path filters). Do not run a local copy of the CI matrix.

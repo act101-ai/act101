@@ -52,10 +52,13 @@ A session that cannot delegate runs the nodes itself, one at a time.
 ## 3. Attempts
 
 - A node gets 3 attempts in total. The count is never reset.
-- A failed `keep` is one attempt. The next attempt continues on the same
-  branch, from the failure output.
+- A failed `keep` is one attempt. Escalate, do not iterate: a fresh
+  `judgment` subagent finds its root cause and edits no file. Its brief:
+  the node's brief, the node branch, each attempt's Log and failure output.
+- Log each attempt: `log "<id> attempt <n>: <what was tried>; <cause>"`.
+  The next attempt continues on the same branch, from that cause.
 - The third failure sets `BLOCKED`, keeps the branch and the checkout, and
-  adds an `open` row. The other nodes continue.
+  adds an `open` row; Gate 2 shows its cause. The other nodes continue.
 - When a premise is gone, run `block <id> --reason "<evidence>"`.
 - The controller does not change, split or start again a `BLOCKED` node.
   After the operator approves the row, it makes the change that the row
@@ -71,7 +74,8 @@ else is one line in `backlog.md`. A node gets no new scope.
 
 When no node can run and none is in progress:
 
-1. Run the review, the triage and the fix pass (common §9).
+1. Run the review (a `judgment` subagent), the triage and the fix pass
+   (common §9).
 2. Run the full floor on the final head, then record the review
    (common §7, §9).
 3. Run Gate 2 (common §6).
