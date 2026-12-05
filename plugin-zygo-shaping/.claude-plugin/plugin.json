@@ -1,0 +1,9 @@
+{
+  "name": "zygo-shaping",
+  "version": "1.0.0",
+  "description": "The zygo output shaping filters: the views of cargo test, pytest and go test runs, and repeated lines counted.",
+  "author": {
+    "name": "zygo"
+  },
+  "license": "MIT"
+}

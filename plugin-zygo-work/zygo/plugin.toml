@@ -1,0 +1,96 @@
+# The zygo part of the plugin (plugin host design PH§6.7). It takes the modules `work_units`, `plan` and `lead_edit` out
+# of the binary (PH§6.1 row `zygo-work`; PH-24). The guards `scope` and `trailers` judge a `PreToolUse` call; `claims`,
+# `repeat`, `dispositions` and `lead` keep their names in the chain (PH§6.3 order rule) and allow a `PreToolUse` call,
+# as their core rows had no `PreToolUse` check. The core's guard seam (`crates/zygo-work/src/guards.rs` `guard_tool`)
+# keeps the levels, the log lines and the reply, and gives the facts of the call (`work-units.facts`). The MCP tools
+# `work_begin` and `plan_status` reply and write the plan report (the core shim keeps their gate and their definition
+# with no session; `work_verdict` stays in the core, D55); the config check `limits-lead-edit` reads `[limits]`. The
+# hooks `work` and `role-guard` and the verbs `plan` and `lead-edit` get the facts the core computes (the work item, the
+# plan graph and report, the lead edit switch and the hook cwd). The nine `plan.*` segments are line 2 of the HUD; the
+# sentence `trailer` and the metrics `units` and `guard_events` keep their core text and values. The verb `units`
+# stays a core verb of `base` (it writes a toggle).
+#
+# The rights are the rights of D45 for `zygo-work` (host-extension.md §3), with `work_units` of D32: the probe of the
+# paths the scope guard and the lead edit guard resolve outside the roots, the message file a guarded commit names
+# (`work-units.read-tail`), the file a lead edit names (`work-units.read-file`), and git for the count of the lead
+# edit guard and of `lead-edit reset` (`git-ext`, L§6.2). The hooks and the verbs write their files in the session
+# folder. Every plugin gets `clock` and `secrets` (the secret pass of `plan_status` and `plan report`,
+# `secrets.text-check`).
+name = "zygo-work"
+version = "1.0.0"
+interface = [1]
+wasm = "plugin.wasm"
+toggle = "work_units"
+probe = true
+work_units = true
+git = true
+# D56: the contributions of the always-on modules `plan` and `lead_edit` that the toggle `work_units` does not gate
+# (the tool `plan_status` keeps its gate `also: ["work_units"]`).
+ungated = [
+    "guard.lead",
+    "config.limits-lead-edit",
+    "hook.role-guard",
+    "verb.plan",
+    "verb.lead-edit",
+    "segment.plan.program",
+    "segment.plan.bar",
+    "segment.plan.count",
+    "segment.plan.running",
+    "segment.plan.blocked",
+    "segment.plan.round",
+    "segment.plan.ready",
+    "segment.plan.report",
+    "segment.plan.age",
+]
+# The sections the moved code reads: `limits` (the check `limits-lead-edit`, `src/check.rs`).
+config = ["limits"]
+
+# Each limit is the sum of the bounds the moved code takes today, plus 500 ms, under the cap (host-extension.md §3).
+[limits]
+# The cap of a hook (D43): the lock of the work log waits at most 4 s (`wlog::LOCK_WAIT_MS`); the core hook had no bound
+# of its own. The work item lookup (`bd`, `gh`, git; 2 s) runs in the core's work seam before the call.
+"hook.work" = 4500
+# The cap of a hook (D43). The core hook's bound was 5 s for its git calls and file reads (L§6.5, `lead_edit::BOUND`);
+# the moved guard keeps at most 4 s of it (`role_guard::MAX_WAIT`), under the cap.
+"hook.role-guard" = 4500
+
+[contributes]
+tools = ["work_begin", "plan_status"]
+hooks = ["work", "role-guard"]
+verbs = ["plan", "lead-edit"]
+guards = ["scope", "trailers", "claims", "repeat", "dispositions", "lead"]
+config = ["limits-lead-edit"]
+segments = ["plan.program", "plan.bar", "plan.count", "plan.running", "plan.blocked", "plan.round", "plan.ready", "plan.report", "plan.age"]
+sentences = ["trailer"]
+metrics = ["units", "guard_events"]
+
+# The declaration of each segment (SL§6.8), the table of the frame (`zygo_core::module::PLUGIN_SEGMENTS`): line 2;
+# `plan.program` and `plan.count` are pinned.
+[segment."plan.program"]
+pinned = true
+slots = { "plan.program" = "bold blue" }
+
+[segment."plan.bar"]
+slots = { "plan.bar" = "green" }
+
+[segment."plan.count"]
+pinned = true
+slots = { "plan.count" = "default" }
+
+[segment."plan.running"]
+slots = { "plan.running" = "cyan" }
+
+[segment."plan.blocked"]
+slots = { "plan.blocked" = "red" }
+
+[segment."plan.round"]
+slots = { "plan.round" = "dim" }
+
+[segment."plan.ready"]
+slots = { "plan.ready" = "dim" }
+
+[segment."plan.report"]
+slots = { "plan.report" = "default" }
+
+[segment."plan.age"]
+slots = { "plan.age" = "dim", "plan.age.old" = "yellow" }

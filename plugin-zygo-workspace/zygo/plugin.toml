@@ -1,0 +1,46 @@
+# The zygo part of the plugin (plugin host design PH§6.7). It replaces the module `workspace_tool` and takes the verbs
+# and checks of the module `workspace` (PH§6.1; PH-23): the MCP tool `workspace_down`, which runs `zygo down [--now] --
+# <name>` for the workspace of the session's member (AU65) and checks the `[features]` key `workspace_tool` itself
+# (D21); the hook `workspace` (the core keeps `--event`, the `/zygo:` consume rule of a prompt line and the reply
+# form); the verbs `up`, `down`, `ls` and `workspace` (the core keeps their command lines, the OP5 and update checks
+# of `up`, its team read through `core-config.team-max-members`, and `zygo workspace approve`); the doctor check
+# `mail-twin` (the core keeps the update and client lines of its place); and the config checks `limits-members`,
+# `mail` and `loadouts`. The doctor checks `tmux` and `workspace-files` stay in the core in PH-23 (the node report
+# names why).
+#
+# The rights are the rights of D45 for `zygo-workspace` (host-extension.md §3): the root `workspace` (the state and
+# cache folders of every workspace), `tmux` and `zygo down` for the down, git and `probe` for the checkout lookup and
+# the pool, the detached children `zygo ws snapshot` and `zygo mail sync` of the hook, and the environment names and
+# config sections that the moved code reads.
+name = "zygo-workspace"
+version = "1.0.0"
+interface = [1]
+wasm = "plugin.wasm"
+fs = ["workspace", "repo:read"]
+exec = ["tmux", "zygo", "systemd-run"]
+inherit_env = ["tmux", "zygo", "systemd-run"]
+zygo_verbs = ["down", "ws", "mail"]
+git = true
+probe = true
+env = ["ZYGO_WORKSPACE", "ZYGO_PANE", "ZYGO_SESSION", "ZYGO_SESSION_DIR", "TMUX", "TMUX_PANE", "XDG_RUNTIME_DIR", "GIT_CEILING_DIRECTORIES", "GIT_DISCOVERY_ACROSS_FILESYSTEM"]
+# The sections the moved code reads (`src/zc/mod.rs` `SECTIONS`).
+config = ["profile", "server", "limits", "mail", "workspace", "loadout"]
+
+# Each limit is the sum of the bounds the moved code takes today, plus 500 ms, under the cap (host-extension.md §3).
+[limits]
+# LIMIT 5 s, the wait for `down` and its output (`crates/zygo-mcp/src/tools/workspace_down.rs:24` before PH-23), + 500 ms
+# for the state read and the reply; the 5 s wait is the plugin's own bound (`spawn.run-until`).
+"tool.workspace_down" = 5500
+# LIMIT 5 s, the checkout lookup of the doctor check `mail-twin` (`GIT_BOUND`, `crates/zygo/src/cmd/doctor.rs` `mail_twin`
+# before PH-23), + 500 ms for the state reads.
+"doctor.mail-twin" = 5500
+# LIMIT the 4.5 s hook bound of today (D43, the cap of a hook): the lock waits (1 s each, AU56), the proxy status read
+# (1 s, M§7.3) and the tmux calls of the mail wake (2 s each, `mux::BOUND`) of one call stay under it, as in the core.
+"hook.workspace" = 4500
+
+[contributes]
+tools = ["workspace_down"]
+hooks = ["workspace"]
+verbs = ["up", "down", "ls", "workspace"]
+config = ["limits-members", "mail", "loadouts"]
+doctor = ["mail-twin"]

@@ -1,0 +1,10 @@
+# The zygo part of the plugin (plugin host design PH§6.7). It replaces the module `compact_tool` (PH§6.1, D6): the
+# MCP tool `compact`, gated by the `[features]` key `compact_tool` (D21). It needs no right.
+name = "zygo-compact"
+version = "1.0.0"
+interface = [1]
+wasm = "plugin.wasm"
+toggle = "compact_tool"
+
+[contributes]
+tools = ["compact"]

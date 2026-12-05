@@ -1,0 +1,13 @@
+# The zygo part of the plugin (plugin host design PH§6.7). It replaces the shaping filters of the module `results`
+# (PH§6.1 row `zygo-shaping`): the runner views of `cargo test`, `pytest` and `go test` (O§7.6) and the dedup step
+# (O§7.5). The module stays: it keeps the result store, the `trim` hook with the shaping pipeline (the eligibility
+# rules, the place of each filter, the result marker, the store call) and the `trimmed` segment. The filters are
+# gated by the `[features]` key `results` (D21). It needs no right.
+name = "zygo-shaping"
+version = "1.0.0"
+interface = [1]
+wasm = "plugin.wasm"
+toggle = "results"
+
+[contributes]
+filters = ["cargo-test", "pytest", "go-test", "dedup"]

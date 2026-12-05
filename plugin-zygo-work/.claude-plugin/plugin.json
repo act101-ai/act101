@@ -1,0 +1,9 @@
+{
+  "name": "zygo-work",
+  "version": "1.0.0",
+  "description": "zygo work units: the guards of a unit of work.",
+  "author": {
+    "name": "zygo"
+  },
+  "license": "MIT"
+}

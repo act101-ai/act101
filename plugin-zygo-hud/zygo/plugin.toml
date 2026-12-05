@@ -1,0 +1,92 @@
+# The zygo part of the plugin (plugin host design PH§6.7). It replaces the line 1 segments of the module `statusline`
+# (PH§6.1, D31): the module stays as the HUD frame, which places, colors and drops the segments. It needs no right and
+# has no toggle: the status line cannot be turned off (FM§6.3).
+name = "zygo-hud"
+version = "1.0.0"
+interface = [1]
+wasm = "plugin.wasm"
+
+[contributes]
+segments = [
+    "phase",
+    "work",
+    "worktree",
+    "model",
+    "profile",
+    "ctx",
+    "bar",
+    "threshold",
+    "tokens",
+    "spend",
+    "cache",
+    "runtime",
+    "stale",
+    "marker",
+    "update",
+    "git",
+    "effort",
+    "mode",
+    "percent",
+]
+
+# The declaration of each segment (status line design SL§6.1, SL§6.4), the table of the frame
+# (`zygo_core::module::PLUGIN_SEGMENTS`): a pinned segment is never removed for width; `slots` are the color slots of
+# its runs with their default values. Each segment is on line 1.
+[segment.phase]
+pinned = true
+slots = { "phase.building" = "yellow", "phase.draining" = "red", "phase.stopping" = "bold red", "phase.down" = "dim" }
+
+[segment.work]
+slots = { "work" = "bold blue", "work.branch" = "blue" }
+
+[segment.worktree]
+slots = { "worktree" = "172/yellow" }
+
+[segment.model]
+slots = { "model" = "magenta" }
+
+[segment.profile]
+slots = { "profile" = "cyan" }
+
+[segment.ctx]
+slots = { "ctx" = "default", "ctx.window" = "dim" }
+
+[segment.bar]
+slots = { "bar.low" = "green", "bar.mid" = "yellow", "bar.high" = "red" }
+
+[segment.threshold]
+slots = { "threshold" = "dim" }
+
+[segment.tokens]
+slots = { "tokens" = "dim" }
+
+[segment.spend]
+slots = { "spend" = "green", "spend.notional" = "dim" }
+
+[segment.cache]
+slots = { "cache" = "dim", "cache.low" = "red" }
+
+[segment.runtime]
+slots = { "runtime" = "dim" }
+
+[segment.stale]
+slots = { "stale" = "dim" }
+
+[segment.marker]
+pinned = true
+slots = { "marker.offline" = "red", "marker.suspended" = "yellow", "marker.ended" = "red" }
+
+[segment.update]
+slots = { "update" = "yellow" }
+
+[segment.git]
+slots = { "git" = "cyan" }
+
+[segment.effort]
+slots = { "effort" = "magenta" }
+
+[segment.mode]
+slots = { "mode" = "dim", "mode.serve" = "green" }
+
+[segment.percent]
+slots = { "percent" = "default" }

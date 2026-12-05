@@ -1,0 +1,9 @@
+{
+  "name": "zygo-compact",
+  "version": "1.0.0",
+  "description": "The zygo MCP tool compact: the agent asks zygo to compact the conversation at a boundary of its work.",
+  "author": {
+    "name": "zygo"
+  },
+  "license": "MIT"
+}
