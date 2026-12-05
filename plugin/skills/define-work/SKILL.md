@@ -17,17 +17,26 @@ in the session. `graph-format.md` beside it is "format §n".
    Small flow.
 
 2. **Recon.** Read the project instructions, the repo profile (common §7),
-   and the code and the docs where the request lands. Answer from the repo
-   what the repo can answer.
+   the code and docs where the request lands, and the operator's
+   material, with an earlier `design.md` and `decisions.md`. Answer from
+   the repo what the repo can answer.
 
-3. **Decide.** Build the whole design from the request and the recon.
-   - Each operator statement is decided: record it as an `approved` row
-     (common §5).
-   - Apply the row test to each open choice. A choice that passes is a
-     `proposed` row with your recommendation. The rest are mechanics.
-   - Ask no question. The gate reviews the rows.
-   - When the recon contradicts the request, write a row with the evidence
-     and your resolution.
+3. **Interview.** You and the operator build one picture of the work. The
+   operator holds the intent. You hold the detail of the repo.
+
+   Think about what you would have to guess to write the specification.
+   One of those guesses is the most basic: the others rest on it. Ask the
+   operator about that one.
+
+   The answer changes the picture, so think again from the new picture.
+   What you ask next comes from that, and you do not know it before.
+
+   The operator does not have your context in mind. Say what the choice
+   is and why it matters, in plain words, before you ask. Give your
+   recommendation and what each answer leads to.
+
+   Record what the operator states as `approved` rows (common §5). You
+   are done when you can write the specification without a guess.
 
 4. **Write `design.md`** in the program's directory (format §1). The
    project's template wins. Otherwise cover:
@@ -41,19 +50,17 @@ in the session. `graph-format.md` beside it is "format §n".
    The design is the size of the request: each mechanism the request did
    not ask for names the failure it prevents and its cost. Each limit,
    timeout, expiry or deletion rule cites the operator request it comes
-   from; one with no source is removed. List no expected file paths: the
-   node contracts hold Files.
+   from; one with no source is removed. List no file paths: the node
+   contracts hold them.
 
-5. **Write `decisions.md`** by hand, in the form of common §5. Row D1 is
-   "The design and the graph as pushed", `proposed`.
+5. **Write `decisions.md`** by hand (common §5). Row D1 is
+   `proposed`.
 
 6. **Commit and push** the two files on a work branch (create one on the
    default branch).
 
-7. **Hand over.**
-   - When the request includes planning or building, continue with
-     plan-work now. Gate 1 runs there.
-   - When the request ends at the design, run the gate on the design's
-     rows (common §6). D1 stays `proposed` until Gate 1.
+7. **Hand over.** When the request includes planning or building,
+   continue with plan-work; Gate 1 runs there. Otherwise run the gate on
+   the design's rows (common §6); D1 stays `proposed`.
 
 Nothing is built before Gate 1.

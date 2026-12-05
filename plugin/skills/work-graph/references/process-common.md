@@ -34,7 +34,7 @@ type.
 
 ## 4. The line and the sizes
 
-1. define-work writes `design.md` and `proposed` ledger rows.
+1. define-work interviews the operator. It writes `design.md` and rows.
 2. plan-work writes `graph.md`, `nodes/<id>.md` and rows.
 3. Gate 1 approves the rows. It freezes the design and the graph.
 4. execute-work writes commits on one work branch, the Log, `backlog.md`
@@ -69,10 +69,10 @@ PR body. **Standard** work runs the full line.
   gets, or is expensive to reverse. Mechanics (structure, order, names, node
   size, how to test, how to fix a finding) get no row and are never a
   question.
-- An operator statement in the request or the conversation is decided.
+- An operator statement is decided.
   Record it `By operator`, `approved`. Do not ask it again.
-- Before Gate 1, a choice that passes the row test is a `proposed` row with
-  a recommendation. In execution, the author decides it, records the
+- Before Gate 1, a choice that the interview did not settle is a
+  `proposed` row with a recommendation. In execution, the author decides it, records the
   `proposed` row and continues; the row waits for Gate 2.
 - An `open` row is for a merge, a destructive or irreversible action
   outside the work branch, a BLOCKED node, or a requirement that cannot be
@@ -128,24 +128,26 @@ One review of the whole branch runs at graph completion (in deliver-work
 for Small work), with one fix pass. Nothing else is reviewed, and it does
 not run again.
 
-- **Reviewer.** One, with a fresh context, briefed by `brief --kind review`:
-  find defects; give location, failure, evidence and a proposed severity;
-  start no agent; run no mutation test; do not attack the test harness.
+- **Reviewer.** One `judgment` subagent with a fresh context, briefed by
+  `brief --kind review`: find defects; give location, failure, evidence
+  and a proposed severity; start no agent; run no mutation test; do not
+  attack the test harness.
 - **Probes,** for the implementer and the reviewer: entry points that
   reach the change; state after a write fails partway; the owner of each
   piece of state; malformed input at a new boundary; seams with recently
   merged work.
 - **Triage.** The controller confirms each finding (reads the code or runs
-  a small check), drops a refuted one with its reason, then ranks it.
+  a small check) and ranks it. A refuted finding and its reason are a
+  `proposed` row (§5); in Small work, a PR body line.
 - **Severity.** `high`: a wrong result, lost data, a leaked secret or
   leaked data, a blocked rollback, or a behaviour that the approved design
   requires and that is missing or wrong. `medium`: a real defect that is
   none of these. `low`: text, names, style, test strength, spec wording.
   `REVIEW.md` may redefine `high`.
-- **Fix pass.** One implementer fixes only the `high` findings, test-first,
-  as plain commits on the work branch. Each `medium` and `low` finding is
-  one line in `backlog.md`; so is a `high` finding that the pass did not
-  close, marked `high`.
+- **Fix pass.** One implementer fixes the `high` and `medium` findings,
+  test-first, as plain commits on the work branch. Each `low` finding is
+  one line in `backlog.md`; so is a `high` or `medium` finding that the
+  pass did not close, with its severity.
 - After the fix pass and the floor (§7): `log "completion review: <sha>"`.
 
 ## 10. Waiting and status
