@@ -1,91 +1,66 @@
 # Work graph format
 
-The format of a work graph: nodes (units of work) and edges
-(dependencies). It is cited as "format §n" (`process-common.md` is
-"common §n"). The templates are `graph-template.md` and `node-template.md`.
+The format of a work graph: nodes (units of work) and edges (dependencies), cited as "format §n". Templates: `graph-template.md` and `node-template.md`.
 
 ## 1. Files
 
-The files of a program are in `docs/work/<program>/` unless the project has
-a convention.
+Program files live in `docs/work/<program>/` unless the project sets another convention:
 
 - `design.md`: the design.
 - `decisions.md`: the decisions ledger (common §5).
-- `graph.md`: the header, the node table and the Log.
-- `nodes/<id>.md`: the contract of one node.
+- `graph.md`: header, node table and Log.
+- `nodes/<id>.md`: one node contract.
 - `history.md`: archived rows and Log entries.
-- `backlog.md`: what was found and is not fixed now, one line each.
+- `backlog.md`: unfixed findings and carried items, one line each.
 
-A node branch changes none of these files.
+A node branch changes none of these files (`keep` refuses it).
+
+A merged delivery PR closes the program. At closeout, `close` carries each node that is not `DONE` or `DROPPED` (in `graph.md` or `history.md`) to `backlog.md` as an open line with its contract text, adds a closeout row to `decisions.md` when any node is carried (`approved` with `--approval`, else `proposed`), then deletes `graph.md`, `history.md`, `nodes/` and a `backlog.md` with no open line. `decisions.md` and `design.md` stay. An open backlog line is a list item neither struck through (`~~text~~`) nor checked (`[x]`).
+
+With `--sweep`, `close` also closes every other finished program of the repository (`docs/*/<program>/graph.md` or sibling programs with `<!-- work-graph -->`), unless a still-open program's files name its `graph.md`, `history.md` or `nodes/`.
 
 ## 2. The header
 
 - **Goal:** one sentence.
-- **Authority:** `design.md` and each other spec file.
-- **Run:** `parallel=<n>` or `off`, `worktrees=<git-ignored dir>`,
-  `disk-per-node=<n>G` or `—`. Defaults: `parallel=3`, `disk-per-node=—`.
+- **Authority:** `design.md` and any other spec files.
+- **Run:** `parallel=<n>` or `off`, `worktrees=<git-ignored dir>`, `disk-per-node=<n>G` or `—`. Defaults: `parallel=3`, `disk-per-node=—`.
+- **Ledger:** optional. External node ledger (§6).
+- **Workflows:** optional. Adopted project workflows.
 - **Findings:** optional. The findings machinery (`full-machinery.md`).
-- **Ledger:** optional. Another node ledger (§6).
-- **Workflows:** optional. Each adopted project workflow.
-- **Global constraints:** the requirements that every node inherits, with
-  exact values.
-- **Verification floor:** the project's exact checks.
+- **Global constraints:** inherited requirements with exact values.
+- **Verification floor:** exact project checks (fallback when `docs/agents/profile.md` has no `floor`).
 
-A header rule line (**Ledger:**, **Workflows:**, each Global constraints
-line) needs a citation: an instruction-file path, a file that
-**Authority:** names, a quotation in double quotes with its date
-(YYYY-MM-DD), or a ledger row id (`D<n>`).
+Every header rule line (**Ledger:**, **Workflows:**, **Findings:**, each Global constraints item) needs a citation: a project instruction file, a file named in **Authority:**, a double-quoted quote with `YYYY-MM-DD`, or an active ledger row id (`D<n>`, approved before `start`).
 
 ## 3. The node table
 
-The columns are ID, Node, Depends, State, Capability and Refs
-(`graph-template.md`). Refs holds the commits, the checkout and
-`attempts=<n>`.
+Columns: ID, Node, Depends, State, Capability, Refs (`graph-template.md`). Refs holds commits, checkout and `attempts=<n>`. A node may optionally carry a size tag `N 🥟` in Node or Refs, summed by `close`.
 
-- An id is one or more capital letters, an optional `-`, then one or more
-  digits (`N3`, `HUD-12`). An id is never used again.
-- States: `TODO`, `IN-PROGRESS`, `DONE`, `BLOCKED(reason)`,
-  `DROPPED(evidence)`. The tool sets them (common §11); `DROPPED` is a hand
-  edit.
-- A row is at most 600 characters; a Log entry at most 300.
-- Capability is from common §8.
+- IDs: uppercase letters, optional `-`, digits (`N3`, `HUD-12`); never reused.
+- States: `TODO`, `IN-PROGRESS`, `DONE`, `DROPPED(evidence)`. Set only by the tool (`start`, `keep`, `drop`; common §11).
+- Caps: 600 chars per row, 300 per Log entry.
+- Capability: from common §8.
 
 ## 4. The node contract
 
-Each node has a contract in `nodes/<id>.md`. It holds no plan: the
-implementer plans. Write `—` for a field with nothing to list.
+Each open node has `nodes/<id>.md`. It holds no plan (the implementer plans). Write `—` for empty fields.
 
-- **Spec:** the design section.
-- **Files:** what the node creates or changes. Two nodes that share a file
-  have a dependency path between them.
-- **Consumes:** each name the node uses from a node it depends on, with
-  that node's id. That node lists the name under Produces.
-- **Produces:** each name that later nodes can use, with its exact
-  signature.
-- **Seams:** the public interface or entry point where a test drives the
-  behaviour.
-- **Acceptance:** one command, in backticks, that tests behaviour, then `→`
-  and the result that means pass. It is never `—`. It never pins text (doc
-  comments, messages, counts of output lines). A review finding never adds
-  a command to it.
-- **Premises:** optional. Each premise that can fail at execution, with the
-  action for each outcome. A check that the executor cannot run is an
-  outcome too.
+- **Spec:** design section.
+- **Files:** paths created or changed. Two open nodes sharing a file need a dependency path.
+- **Consumes:** `` `name` (ID) `` items from ancestor nodes; each producer lists `name` under Produces.
+- **Produces:** names and exact signatures for downstream nodes.
+- **Seams:** optional. Public interface or entry point where tests drive behaviour.
+- **Acceptance:** one backticked command testing behaviour, then `→` and pass result. Never `—`; never pins text (comments, messages, line counts). Review findings never add commands.
+- **Premises:** optional. Assumptions that may fail at execution, with actions per outcome (including unrunnable checks).
 
 ## 5. The ready set
 
-A node is ready when its state is `TODO` and every dependency is `DONE`.
-The schedule is the `IN-PROGRESS` nodes, then the ready nodes in table
-order, up to `parallel`, without a node whose Files overlap a scheduled
-node. Scheduled nodes run at the same time, each in its own checkout.
+A `TODO` node whose dependencies are all `DONE` is ready. The schedule takes `IN-PROGRESS` nodes, then ready nodes in table order up to `parallel`, skipping any whose Files overlap a scheduled node. Scheduled nodes run concurrently in separate checkouts.
 
 ## 6. Another node ledger
 
-When the operator asks for another node ledger, it
-replaces the node table (`ledgers.md`).
+On operator request, an external ledger replaces the node table (`ledgers.md`).
 
 ## 7. A valid graph
 
-A graph is valid when `check` exits 0. `graph.md` holds at most 25 closed
-rows and 14 days of Log; `keep` and `archive` move the rest to
-`history.md`. The cap on open rows is in `full-machinery.md`.
+Valid when `check` exits 0. `graph.md` holds at most 25 closed rows and 14 days of Log; `keep`, `drop` and `archive` trim excess to `history.md`. The cap on open rows is in `full-machinery.md`.

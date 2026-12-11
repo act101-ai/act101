@@ -1,7 +1,6 @@
 # Session tools
 
-Read this file when the session offers a tool named `work_begin`,
-`work_verdict` or `compact`. Skip the step of a tool that is absent.
+Read this file only when an optional session harness (such as Bionic) offers `work_begin`, `work_verdict` or `compact`. Skip any absent tool.
 
 ## Resume
 
@@ -14,9 +13,9 @@ If the session offers a tool named `compact`,
 call `compact` without parameters once before starting each row.
 Use its reply text as the P7 record (`done`).
 
-After each `keep` or `block`, call `work_verdict` with the node's `unit`
-and `round`, `findings` 0 and `verdict`: `keep`, `discard` (a failed
-attempt) or `blocked`.
+After each `keep`, call `work_verdict` with the node's `unit`
+and `round`, `findings` 0 and `verdict`: `keep` or `discard` (a failed
+attempt).
 
 ## The handoff header
 
@@ -29,7 +28,7 @@ Check: <one literal shell command that runs the node's Acceptance, or empty>
 Files: <comma-separated repository-relative paths the node may change>
 ```
 
-Then it tells the agent to call `work_begin` first, once, with these four
+Then tell the agent to call `work_begin` first, once, with these four
 values, if the session offers that tool.
 
 - A `Unit` segment matches `[A-Za-z0-9][A-Za-z0-9._-]*`, at most 48
@@ -37,6 +36,8 @@ values, if the session offers that tool.
 - The review handoff writes `graph` in place of the node id, with part
   `review` and an empty `Check:` and `Files:`.
 - `Round` is the node's attempt number, from 1.
+- The triage handoff writes the node id as the unit, the node's `Round`,
+  an empty `Check:` and `Files: none`.
 - `Files` is the contract's Files. A path that ends in `/` is a directory.
 - `Check` has no `&&`, `||`, `;` or pipe in it.
   Run a node's check alone as one command, with at most trailing `2>&1`.

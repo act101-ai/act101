@@ -21,7 +21,7 @@
 #   curl -sSL https://act101.ai/install.sh | sh -s uninstall
 
 # ACT_DEFAULT_VERSION is substituted at release time by the build-installers job.
-: "${ACT_DEFAULT_VERSION:=v2.9.7}"
+: "${ACT_DEFAULT_VERSION:=v2.9.11}"
 : "${ACT_GITHUB_REPO:=act101-ai/act101}"
 : "${ACT_CHANNEL:=stable}"
 
@@ -39,7 +39,18 @@ detect_os() {
 
 detect_arch() {
     case "$(uname -m)" in
-        x86_64|amd64) echo x86_64 ;;
+        x86_64|amd64)
+            # A shell under Rosetta 2 on Apple Silicon reports x86_64. The
+            # kernel says so through sysctl.proc_translated (1 = translated);
+            # native Intel Macs report 0 or have no such key. Install the
+            # native Apple Silicon build in that case.
+            if [ "$(uname -s)" = Darwin ] \
+                && [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ]; then
+                echo aarch64
+            else
+                echo x86_64
+            fi
+            ;;
         arm64|aarch64) echo aarch64 ;;
         *) echo "unsupported arch: $(uname -m)" >&2; return 1 ;;
     esac
@@ -50,7 +61,16 @@ select_target() {
     case "$os/$arch" in
         linux/x86_64) echo x86_64-unknown-linux-musl ;;
         linux/aarch64) echo aarch64-unknown-linux-gnu ;;
-        darwin/x86_64) echo x86_64-apple-darwin ;;
+        darwin/x86_64)
+            {
+                echo "act: Intel Macs (x86_64) are no longer supported."
+                echo "  act101 now ships macOS builds for Apple Silicon (arm64) only."
+                echo "  The last release with an Intel Mac build is v2.9.7. Download it from:"
+                echo "    https://github.com/$ACT_GITHUB_REPO/releases/download/v2.9.7/act-x86_64-apple-darwin.tar.gz"
+                echo "  then extract it and put the act binary on your PATH."
+            } >&2
+            return 1
+            ;;
         darwin/aarch64) echo aarch64-apple-darwin ;;
         *) echo "unsupported platform: $os/$arch" >&2; return 1 ;;
     esac

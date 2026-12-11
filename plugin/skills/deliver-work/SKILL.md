@@ -5,64 +5,48 @@ description: Takes finished work to one pull request and one CI round, and merge
 
 # Deliver Work
 
-This skill takes a finished branch to one pull request and one CI round.
+Takes a finished branch to one pull request and one CI round.
 
-Read `../work-graph/references/process-common.md` ("common §n") one time
-in the session.
+Read `../work-graph/references/process-common.md` ("common §n") once per session.
 
 ## Procedure
 
 1. **Find the work.**
-   - **Branch:** the current branch, unless the operator names one. On the
-     default branch, create a work branch at the current commit before
-     anything is pushed.
-   - **Uncommitted changes:** commit those of the work. Leave the rest.
-   - **Base,** the first that exists: the base of the branch's open PR; the
-     base that the operator or the project declares; the default branch.
-     Never the branch's own upstream. With no commit after the base, there
-     is nothing to deliver: say so and stop.
-   - **A graph** with a `TODO` or `IN-PROGRESS` node is not finished: say
-     so and stop.
+   - **Branch:** current branch unless named. On the default branch, create a work branch before pushing.
+   - **Uncommitted changes:** commit only those belonging to the work.
+   - **Base:** first that exists: open PR's base; operator/project-declared base; default branch (never the branch's own upstream). If no commits exist after base, say so and stop.
+   - **Open graph nodes:** if any node is not `DONE` or `DROPPED`, name them and continue. The PR body lists them as carried to the backlog, and step 3 moves them.
 
-2. **Review,** only when no Log has a `completion review` entry (Small
-   work): the review, its fix pass and the full floor (common §9, §7).
-   The reviewer is a `judgment` subagent; without a graph, write its
-   brief by hand: the diff range, the request, and the rules and
-   severity scale of common §9. The backlog lines go in the PR body.
+2. **Review,** only when no Log has a `completion review` entry (Small work): run the review (`judgment` subagent), fix pass and full floor (common §9, §7). Without a graph, brief the reviewer with diff range, request, rules and severity scale of common §9; put backlog lines in the PR body.
 
-3. **Read the CI configuration** one time, to know what a push starts
-   (triggers, path filters). Do not run a local copy of the CI matrix.
+3. **Close the program,** with a graph. Run `report` first (for step 8), then run
+   `work_graph.py close <graph> --sweep --approval "<words>"` and commit its changes on the delivery branch.
+   - It carries each node that is not `DONE` or `DROPPED` to `backlog.md` as an open line; when any are carried, it adds a closeout row to `decisions.md` (`approved` with `--approval`, else `proposed`).
+   - A merged delivery PR leaves no `graph.md`, `history.md` or `nodes/` behind (`decisions.md`, `design.md` and an open `backlog.md` stay; format §1).
+   - `--sweep` also closes each other program of the repository whose nodes are all `DONE` or `DROPPED`, and keeps a program that a still-open program's files name (report kept programs).
+   - For `<words>`, quote exactly what the operator wrote to authorize delivery (e.g. "ship it"). Never invent them: omit `--approval` if none were given.
+   - Keep the ledger summary of `close` for the PR body and step 8.
 
-4. **Open the PR** one time, as ready, after Gate 2 (common §6).
-   - Merge the base into the work branch only for a conflict.
-   - Use the project's conventions for the title and the body. Otherwise
-     the body gives what changed, why, each check with its result, the
-     review result and the open items.
-   - A rejected push: merge the new remote commits and push again.
+4. **Read CI config** once to know what a push triggers. Do not run a local copy of the CI matrix.
 
-5. **One CI round.** Wait by common §10.
-   - On a failure, read the log of the failing job. Fix what the work
-     caused, test-first.
-   - All fixes for one CI round go in one push.
-   - The delivery gets at most two fix pushes. Then stop pushing and add
-     an `open` row to `decisions.md` (common §5; in the report when there
-     is no graph).
-   - Report a failure that the work did not cause, with the log excerpt.
+5. **Open the PR** once, as ready, after Gate 2 (common §6).
+   - Merge base into the work branch only to resolve conflicts.
+   - Follow project conventions for title/body; otherwise include what changed, why, checks and results, review result, open items, and a "Ledger" section with the ledger summary of `close`.
+   - On rejected push, merge remote commits and push again.
 
-6. **Review feedback** from a PR reviewer. Read every item first. Check
-   each item against the code. Fix the correct ones test-first, in one
-   push. Answer each item where it was raised.
+6. **One CI round.** Wait per common §10.
+   - On failure, inspect the failing job log; fix work-caused failures test-first, all in one push.
+   - At most two fix pushes. Then stop and record an `open` row with `work_graph.py decide <decisions.md> ... --open` (or in the report without a graph).
+   - Report unrelated failures with log excerpts.
 
-7. **Report** the branch, the base, the PR link, each check with its
-   result, and the CI and PR state. With a graph, the state comes from
-   `report` (common §10).
+7. **PR review feedback.** Read all items, verify against code, fix valid ones test-first in one push, and reply to each item where raised.
+
+8. **Report** branch, base, PR link, checks and results, ledger summary of `close`, swept/kept programs, and CI/PR state (from step 3's `report` when a graph existed; common §10).
 
 ## After delivery
 
-Merge, discard, force push, branch deletion and checkout removal each need
-the operator's authorization: their words in this session, or a standing
-authorization in a project instruction file.
+Merge, discard, force push, branch deletion and checkout removal each require explicit authorization in this session or a project instruction file.
 
 - "Ship it" authorizes the PR, not a merge.
-- Before a discard, name what will be lost and get confirmation.
-- Never force without it.
+- Before discarding, state what will be lost and get confirmation.
+- Never force without authorization.

@@ -5,14 +5,15 @@ Bundled with the work-graph companion, beside work_graph.py, which dispatches
 these commands here. Standard library only. Git through subprocess. This file
 is the same in every repo that ships the skill.
 
-    work_graph.py start   <graph.md> <id>
+    work_graph.py start   <graph.md> <id> [--resume]
     work_graph.py keep    <graph.md> <id>
-    work_graph.py block   <graph.md> <id> --reason "<text>"
+    work_graph.py drop    <graph.md> <id> --reason "<evidence>"
     work_graph.py log     <graph.md> "<entry>"
-    work_graph.py decide  <graph.md> "<decision>" --by operator|author --reason "<text>"
+    work_graph.py decide  <graph.md|decisions.md> "<decision>" --by operator|author --reason "<text>"
                                      [--open] [--replaces D<n>] [--words "<operator's words>"]
-    work_graph.py approve <graph.md> <ids...|all> --words "<operator's words>"
+    work_graph.py approve <graph.md|decisions.md> <ids...|all> --words "<operator's words>"
     work_graph.py brief   <graph.md> <id> --kind implement
+    work_graph.py brief   <graph.md> <id> --kind triage
     work_graph.py brief   <graph.md> --kind review
     work_graph.py report  <graph.md>
 
@@ -43,16 +44,17 @@ another row stays proposed: D1 is approved in the same call as, or after,
 every other proposed row. Rows that are recorded later, proposed or open, do
 not stop start. start runs no check.
 
-A node has 3 attempts in total, counted in Refs and never reset: start keeps
-the count that Refs holds and refuses a node that has used all 3. A failed
-Acceptance or keep-check at keep counts one. The third one sets the node
-BLOCKED, with its branch and checkout kept, a Log entry and an `open` row in
-decisions.md: the operator decides. There is no discard. A merge conflict at
-keep counts no attempt: keep refuses, and the controller merges the work
-branch into the node branch in the checkout and runs keep again.
+A node is never blocked and has no attempt cap. A failed Acceptance or
+keep-check at keep counts one attempt in Refs, adds a Log entry, leaves the
+node IN-PROGRESS with its branch and checkout, and exits 1. The controller
+then runs `brief <id> --kind triage`, sends the brief and the failure output
+to a fresh triage subagent, and continues on the same branch from its
+proposed solution. A merge conflict at keep counts no attempt: keep refuses,
+and the controller merges the work branch into the node branch in the
+checkout and runs keep again.
 
 start and keep refuse when the work branch is the default branch of the
-repository. Each command that commits (start, keep, block, log, decide,
+repository. Each command that commits (start, keep, log, decide,
 approve) pushes the work branch after its commit, to the upstream of the
 branch, else to origin; --no-push turns that off. When the upstream is a
 default branch, the push goes to the branch of the same name as the work
@@ -107,15 +109,15 @@ wg = _core()
 
 BACKLOG = "backlog.md"
 GRAPH_FILES = (wg.GRAPH, wg.HISTORY, BACKLOG, wg.DECISIONS)
+NODE_FORBIDDEN = GRAPH_FILES + ("design.md",)
 PROFILE_FILE = "docs/agents/profile.md"
 REVIEW_FILE = "REVIEW.md"
-ATTEMPT_CAP = 3
 DESIGN_DECISION = "The design and the graph as pushed"  # the standard row D1
-BLOCK_REASON = "the operator decides: drop it, or replace it with a new node"
 CONSTRAINTS = "Global constraints"
 CITED_SETTINGS = ("Workflows", "Hygiene", "Findings", "Ledger")
-STATES = ("TODO", "PLANNED", "IN-PROGRESS", "BLOCKED", "DONE", "DROPPED")
+STATES = ("TODO", "PLANNED", "IN-PROGRESS", "DONE", "DROPPED")
 PR_FIELDS = "number,url,state,isDraft,mergeable,mergeStateStatus,statusCheckRollup"
+GH_TIMEOUT = 10  # seconds: avoid hanging report when gh cannot reach the network or prompt
 
 ITEM_RE = re.compile(r"^(?:[-*]|\d+\.)\s+(.*)$")
 INSTRUCTION_NAMES = ("CLAUDE.md", "AGENTS.md", "REVIEW.md")
@@ -151,6 +153,21 @@ IMPLEMENT_REPORT = (
     "- the Acceptance output",
     "- each finding with its file and line",
 )
+TRIAGE_RULES = (
+    "- Examine the failure from four perspectives: as a mechanical problem, an implementation problem, "
+    "a judgment problem and a design problem.",
+    "- Find the root cause, not the symptom.",
+    "- Edit no file. Start no agent.",
+    "- Propose the correct solution. The next attempt implements it on the same node branch.",
+    "- Do not repeat a solution already tried in the Log without new evidence that changes its outcome.",
+    "- When the solution needs a choice, say so: the author decides it and records a `proposed` row "
+    "with `decide`. When it requires an operator action outside the work branch, recommend an `open` row.",
+    "- A premise of the contract that is gone is a failure: triage it the same way.",
+)
+TRIAGE_REPORT = (
+    "- root cause:",
+    "- proposed solution:",
+)
 SEVERITY = (
     "- high: a wrong result; lost data; a leaked secret or leaked data; a blocked rollback; "
     "a behaviour the approved design requires that is missing or wrong.",
@@ -177,25 +194,27 @@ USAGE = """\
 run commands (work_graph_run.py; each checks the graph first, takes --dry-run,
 and has its own --help; each one that commits pushes the work branch after
 its commit unless --no-push is given, and a failed push is not an error):
-  start   <graph.md> <id>
-                         open a ready node: checkout and branch; refused until D1 of
-                         decisions.md is approved (Gate 1); runs no check
+  start   <graph.md> <id> [--resume]
+                         open a ready node (or re-attach a missing checkout with --resume);
+                         refused until D1 and cited ledger rules are approved (Gate 1); runs no check
   keep    <graph.md> <id>
-                         grade the merged tree and land the node, or count a failed attempt
-  block   <graph.md> <id> --reason "<text>"
-                         set the node BLOCKED, with an open decision; its branch and checkout stay
+                         grade the merged tree and land the node, or log a failed attempt
+                         (exit 1; the node stays IN-PROGRESS; run the triage brief)
+  drop    <graph.md> <id> --reason "<evidence>"
+                         set an open node DROPPED(<evidence>), remove its checkout/branch if started
   log     <graph.md> "<entry>"
                          append a dated Log entry
-  decide  <graph.md> "<decision>" --by operator|author --reason "<text>"
+  decide  <graph.md|decisions.md> "<decision>" --by operator|author --reason "<text>"
           [--open] [--replaces D<n>] [--words "<operator's words>"]
                          append a row to decisions.md; print its id
-  approve <graph.md> <ids...|all> --words "<operator's words>"
+  approve <graph.md|decisions.md> <ids...|all> --words "<operator's words>"
                          set proposed or open rows of decisions.md approved; D1 only
                          with or after every other proposed row (Gate 1)
   brief   <graph.md> <id> --kind implement
+  brief   <graph.md> <id> --kind triage
   brief   <graph.md> --kind review
                          print a subagent brief made of pointers: one node, or the whole branch
-  report  <graph.md>     states, closed and blocked nodes, decisions, backlog, branch and pull request
+  report  <graph.md>     states, closed nodes, decisions, backlog, branch and pull request
 """
 
 
@@ -318,14 +337,26 @@ def short(text: str, limit: int = 80) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip("\\") + "…"
 
 
+def header_cited_decisions(graph) -> set[str]:
+    """Decision row ids cited by header rule lines or Global constraints."""
+    lines = graph.docs.get(wg.GRAPH, [])
+    rules = header_rules(lines) + [(CONSTRAINTS, text) for text in section_items(lines, CONSTRAINTS)]
+    cited: set[str] = set()
+    for _, text in rules:
+        if not cites_file(text, graph) and not (QUOTE_RE.search(text) and DATED_RE.search(text)):
+            cited.update(LEDGER_CITE_RE.findall(text))
+    return cited
+
+
 def citation_defects(graph) -> list[str]:
     """One line per header rule without a citation. A citation is the path of
     an instruction file of the project or of a file that the Authority line
-    names (see cites_file), the id of a row of decisions.md (D<n>), or a
-    quotation in double quotes together with a YYYY-MM-DD date. Session memory
-    is never a citation."""
+    names (see cites_file), the id of an approved or proposed row of
+    decisions.md (D<n>; Gate 1 requires approval before start), or a quotation
+    in double quotes together with a YYYY-MM-DD date. Session memory is never a
+    citation."""
     lines = graph.docs.get(wg.GRAPH, [])
-    ledger = {row.id for row in wg.decisions(graph)}
+    ledger = {row.id for row in wg.decisions(graph) if row.kind in ("approved", "proposed")}
     rules = header_rules(lines) + [(CONSTRAINTS, text) for text in section_items(lines, CONSTRAINTS)]
     out = []
     for label, text in rules:
@@ -335,7 +366,7 @@ def citation_defects(graph) -> list[str]:
                   or (QUOTE_RE.search(text) and DATED_RE.search(text))):
             out.append(f"{label}: rule without a citation: {short(text)} — cite an instruction file of the "
                        "project (CLAUDE.md, AGENTS.md, REVIEW.md, CONTRIBUTING*, a file under .github/, .claude/ "
-                       "or docs/agents/), a file that the Authority line names, a row of decisions.md (D<n>), "
+                       "or docs/agents/), a file that the Authority line names, an active row of decisions.md (D<n>), "
                        "or a quotation in double quotes with its YYYY-MM-DD date")
     return out
 
@@ -388,7 +419,10 @@ class Context:
 
 def context(graph, dry: bool) -> Context:
     root = graph.root.resolve()
-    found = git(root, "rev-parse", "--show-toplevel", check=False)
+    probe = root
+    while not probe.is_dir() and probe.parent != probe:
+        probe = probe.parent
+    found = git(probe, "rev-parse", "--show-toplevel", check=False)
     if found.returncode != 0:
         raise Refusal(f"{graph.path}: not in a git repository")
     top = Path(found.stdout.strip()).resolve()
@@ -527,27 +561,6 @@ def cut(text: str, limit: int) -> str:
     return text if len(text) <= limit else balanced(text[: max(limit, 1) - 1].rstrip("\\") + "…")
 
 
-def blocked_state(line: str, refs: str | None, head: str, text: str, floors: tuple[str, ...]) -> str:
-    """`BLOCKED(<head><text>)` for the row `line`, with `text` cut so that the
-    row stays within the row cap. When no text fits, the first of `floors`
-    that fits; the last floor when none does (row_line then refuses)."""
-    cells = wg.split_cells(line)
-    if refs is not None:
-        cells[5] = refs
-
-    def room(state: str) -> int:
-        cells[3] = state
-        return wg.ROW_CAP - len(wg.normal(cells))
-
-    text = cell(text)
-    left = room(f"BLOCKED({head}{text})")
-    if left >= 0:
-        return f"BLOCKED({head}{text})"
-    if len(text) + left >= 2:
-        return f"BLOCKED({head}{cut(text, len(text) + left)})"
-    return next((floor for floor in floors if room(floor) >= 0), floors[-1])
-
-
 def find_row(graph, node_id: str):
     for row in graph.rows:
         if row.id == node_id:
@@ -555,13 +568,18 @@ def find_row(graph, node_id: str):
     raise Refusal(f"{node_id}: no such node in {graph.path.name}")
 
 
-def row_line(line: str, state: str | None, refs: str | None) -> str:
+def row_line(line: str, state: str | None, refs: str | None, fit: bool = False) -> str:
+    """The row with a new state or Refs. An over-long row is refused; with `fit`,
+    the node text is cut so that the row fits (a failed attempt is always recorded)."""
     cells = wg.split_cells(line)
     if state is not None:
         cells[3] = state
     if refs is not None:
         cells[5] = refs
     new = wg.normal(cells)
+    if fit and len(new) > wg.ROW_CAP:
+        cells[1] = cut(cells[1], max(len(cells[1]) - (len(new) - wg.ROW_CAP), 1))
+        new = wg.normal(cells)
     if len(new) > wg.ROW_CAP:
         raise Refusal(f"{cells[0]}: the row would exceed {wg.ROW_CAP} characters ({len(new)}); shorten the text")
     return new
@@ -603,6 +621,13 @@ def refuse_dirty_ledger(ctx: Context) -> None:
         raise Refusal(f"{wg.DECISIONS} has uncommitted changes; commit or discard them first")
 
 
+def refuse_dirty_graph(ctx: Context) -> None:
+    """A command that edits graph.md starts from the committed file: an
+    uncommitted change would go into the command's commit unseen."""
+    if git_out(ctx.top, "status", "--porcelain", "--untracked-files=all", "--", ctx.rel(wg.GRAPH)):
+        raise Refusal(f"{wg.GRAPH} has uncommitted changes; commit or discard them first")
+
+
 def add_decision(lines: list[str], decision: str, by: str, reason: str, state: str) -> str:
     """Append a row dated today to the ledger table in `lines`. Returns its id:
     the highest id of the table plus one, so an id is never used twice."""
@@ -639,8 +664,13 @@ def save(ctx: Context, docs: dict[str, list[str]], message: str, paths: list[str
     it, nothing is written and nothing is committed. A defect that the archive
     pass corrects is not a refusal. When the commit fails, each file in `docs`
     gets the content it had before the call and is unstaged."""
-    result = wg.load(ctx.graph.path, {name: list(lines) for name, lines in docs.items()})
-    defects = [defect for defect in wg.check(result) if not defect.endswith("(run archive)")]
+    if ctx.graph.missing:
+        result = wg.Graph(path=ctx.graph.path, docs={name: list(lines) for name, lines in docs.items()},
+                          newlines=dict(ctx.graph.newlines), settings={}, rows=[], history=[], log=[], missing=True)
+        defects = wg.decision_defects(result)
+    else:
+        result = wg.load(ctx.graph.path, {name: list(lines) for name, lines in docs.items()})
+        defects = [defect for defect in wg.check(result) if not defect.endswith("(run archive)")]
     if defects:
         command = re.match(r"work(?:\([^)]*\))?: (\w+)", message).group(1)
         raise Refusal("\n".join(defects + [f"{command}: the result is not a valid graph; nothing is written and "
@@ -664,7 +694,7 @@ def save(ctx: Context, docs: dict[str, list[str]], message: str, paths: list[str
         command = re.match(r"work(?:\([^)]*\))?: (\w+)", message).group(1)
         raise Refusal(f"{command}: the commit failed: {err}\n{command}: the files are as they were before the "
                       "command; nothing is staged and nothing is committed") from err
-    if wg.old_log_dates(wg.load(ctx.graph.path)):
+    if not ctx.graph.missing and wg.old_log_dates(wg.load(ctx.graph.path)):
         print(f"note: the Log now holds entries older than {wg.LOG_WINDOW_DAYS} days; run archive and commit it")
     return git_out(ctx.top, "rev-parse", "--short", "HEAD")
 
@@ -694,42 +724,102 @@ def planned(actions: list[str]) -> int:
 
 def gate_1(ctx: Context) -> None:
     """start runs only after the operator approved the design: decisions.md
-    exists and its row D1 is approved. Rows recorded later, proposed or open,
-    wait for the operator without stopping the run."""
+    exists, its row D1 is approved, and every ledger row cited by a header rule
+    is approved. Rows recorded later, proposed or open, wait for the operator
+    without stopping the run."""
     path = ctx.rel(wg.DECISIONS)
     if wg.DECISIONS not in ctx.graph.docs:
         raise Refusal(f"Gate 1: {path} does not exist; record the design and the graph as D1 with decide. "
                       "the operator reviews the ledger first, then approve records the approval")
-    first = next((row for row in wg.decisions(ctx.graph) if row.id == "D1"), None)
+    by_id = {row.id: row for row in wg.decisions(ctx.graph)}
+    first = by_id.get("D1")
     if first is None or first.kind != "approved":
         raise Refusal(f"Gate 1: D1 is {first.kind if first else 'absent'} in {path}, not approved; "
                       "the operator reviews the ledger first, then approve records the approval")
+    unapproved = sorted(row_id for row_id in header_cited_decisions(ctx.graph)
+                        if row_id in by_id and by_id[row_id].kind != "approved")
+    if unapproved:
+        raise Refusal(f"Gate 1: header rules cite {', '.join(unapproved)} in {path}, not approved; "
+                      "the operator reviews the ledger first, then approve records the approval")
+
+
+def refuse_unignored_worktree(ctx: Context, setting: str, wt_ref: str, wt: Path) -> None:
+    """Refuse to create a worktree inside the repository if git does not ignore it."""
+    try:
+        inside = wt.resolve().is_relative_to(ctx.top)
+    except ValueError:
+        inside = False
+    if inside and not git_ok(ctx.top, "check-ignore", "-q", "--", wt_ref):
+        raise Refusal(f"Run: worktrees={setting} is not gitignored; add it to .gitignore first")
 
 
 def cmd_start(ctx: Context, args) -> int:
     graph, node_id = ctx.graph, args.id
     refuse_default_branch(ctx)
+    refuse_dirty_graph(ctx)
     row = find_row(graph, node_id)
-    ready = wg.ready_set(graph)
-    if node_id not in ready:
-        raise Refusal(f"{node_id} is not in the ready set (state {row.state}; ready: {', '.join(ready) or wg.NONE})")
-    gate_1(ctx)
     setting = graph.run().get("worktrees")
     if not setting:
         raise Refusal("Run: no worktrees=<dir> setting; start needs it")
     wt_ref = f"{setting.rstrip('/')}/{node_id}"
     wt = ctx.top / wt_ref
     branch = ctx.node_branch(node_id)
+    if args.resume:
+        if row.state != "IN-PROGRESS":
+            raise Refusal(f"{node_id} is {row.state}, not IN-PROGRESS; --resume re-attaches an IN-PROGRESS node")
+        gate_1(ctx)
+        if wt.exists():
+            raise Refusal(f"{node_id}: {wt_ref} exists already")
+        refuse_unignored_worktree(ctx, setting, wt_ref, wt)
+        has_local = git_ok(ctx.top, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}")
+        has_remote = not has_local and git_ok(ctx.top, "rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{branch}")
+        if not has_local and not has_remote:
+            raise Refusal(f"{node_id}: branch {branch} does not exist locally or on origin")
+        counted = ATTEMPTS_RE.search(row.refs)
+        attempts = int(counted.group(1)) if counted else 0
+        refs = f"wt {wt_ref}; attempts={attempts}"
+        old_wt = WT_RE.search(row.refs)
+        needs_commit = not old_wt or old_wt.group(1).strip() != wt_ref
+        add_cmd = (f"git worktree add {wt_ref} {branch}" if has_local
+                   else f"git worktree add -b {branch} {wt_ref} origin/{branch}")
+        if ctx.dry:
+            actions = [add_cmd]
+            if needs_commit:
+                actions += [f"update {node_id} Refs to `{refs}`",
+                            f"commit {ctx.rel(wg.GRAPH)} on {ctx.work}: work({node_id}): resume",
+                            push_plan(ctx, args.no_push)]
+            return planned(actions)
+        if has_local:
+            git(ctx.top, "worktree", "add", "-q", str(wt), branch)
+        else:
+            git(ctx.top, "worktree", "add", "-q", "-b", branch, str(wt), f"origin/{branch}")
+        commit = pushed = None
+        if needs_commit:
+            lines = list(graph.docs[wg.GRAPH])
+            lines[row.index] = row_line(lines[row.index], "IN-PROGRESS", refs)
+            commit = save(ctx, {wg.GRAPH: lines}, f"work({node_id}): resume")
+            pushed = push(ctx, args.no_push)
+        print(f"node: {node_id}")
+        print(f"branch: {branch}")
+        print(f"worktree: {wt_ref}")
+        print("resumed: yes")
+        if commit:
+            print(f"commit: {commit}")
+            print(f"push: {pushed}")
+        return 0
+    ready = wg.ready_set(graph)
+    if node_id not in ready:
+        raise Refusal(f"{node_id} is not in the ready set (state {row.state}; ready: {', '.join(ready) or wg.NONE})")
+    gate_1(ctx)
     if wt.exists():
         raise Refusal(f"{node_id}: {wt_ref} exists already")
+    refuse_unignored_worktree(ctx, setting, wt_ref, wt)
     if git_ok(ctx.top, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"):
         raise Refusal(f"{node_id}: the branch {branch} exists already")
     acceptance_command(graph, node_id)  # a node without an Acceptance command does not start
     counted = ATTEMPTS_RE.search(row.refs)
     attempts = int(counted.group(1)) if counted else 0
-    if attempts >= ATTEMPT_CAP:
-        raise Refusal(f"{node_id} has used its {ATTEMPT_CAP} attempts; it cannot start again")
-    refs = f"wt {wt_ref}; attempts={attempts}"  # the count is never reset
+    refs = f"wt {wt_ref}; attempts={attempts}"
     lines = list(graph.docs[wg.GRAPH])
     lines[row.index] = row_line(lines[row.index], "IN-PROGRESS", refs)
     if ctx.dry:
@@ -763,37 +853,18 @@ def cmd_start(ctx: Context, args) -> int:
 
 
 def fail_attempt(ctx: Context, node_id: str, failure: str, output: str = "", no_push: bool = False) -> int:
-    """Count a failed attempt in Refs, commit it and push the work branch. The
-    count is never reset. The third one sets the node BLOCKED, with a Log
-    entry and an open row in decisions.md, in the same commit; the branch and
-    the checkout stay."""
+    """Count a failed attempt in Refs, add a Log entry, commit it and push the
+    work branch. The node stays IN-PROGRESS; the branch and the checkout stay."""
     ctx.graph = graph = wg.load(ctx.graph.path)
     row = find_row(graph, node_id)
     found = ATTEMPTS_RE.search(row.refs)
     count = (int(found.group(1)) if found else 0) + 1
     refs = ATTEMPTS_RE.sub(f"attempts={count}", row.refs) if found else f"{row.refs}; attempts={count}"
-    blocked = count >= ATTEMPT_CAP
-    docs = {wg.GRAPH: list(graph.docs[wg.GRAPH])}
-    lines = docs[wg.GRAPH]
-    state = decision = None
-    if blocked:
-        state = blocked_state(lines[row.index], refs, f"{count} attempts: ", short(cell(failure)),
-                              (f"BLOCKED({count} attempts)", f"BLOCKED({count})"))
-        match = WT_RE.search(row.refs)
-        add_log(lines, log_line(
-            f"{node_id}: BLOCKED after {count} attempts: {failure}; branch {ctx.node_branch(node_id)} and "
-            f"checkout {match.group(1).strip() if match else '?'} kept", fit=True))
-        try:
-            refuse_dirty_ledger(ctx)
-        except Refusal as err:
-            raise Refusal(f"{err}\n{node_id}: {failure}; no attempt is counted. Correct the cause and run keep "
-                          "again.", err.code) from err
-        docs[wg.DECISIONS] = ledger_lines(graph)
-        decision = add_decision(docs[wg.DECISIONS], f"{node_id} BLOCKED after {count} attempts: {short(failure)}",
-                                "author", BLOCK_REASON, "open")
-    lines[row.index] = row_line(lines[row.index], state, refs)
+    lines = list(graph.docs[wg.GRAPH])
+    lines[row.index] = row_line(lines[row.index], None, refs, fit=True)
+    add_log(lines, log_line(f"{node_id} attempt {count}: keep failed: {failure}", fit=True))
     try:
-        save(ctx, docs, f"work({node_id}): attempt {count} failed")
+        save(ctx, {wg.GRAPH: lines}, f"work({node_id}): attempt {count} failed")
     except Refusal as err:
         raise Refusal(f"{err}\n{node_id}: {failure}; no attempt is counted. Correct the cause and run keep "
                       "again.", err.code) from err
@@ -801,11 +872,10 @@ def fail_attempt(ctx: Context, node_id: str, failure: str, output: str = "", no_
     if output:
         tail(output)
     print(f"{node_id}: attempt {count} failed: {failure}")
-    if blocked:
-        print(f"{node_id}: {state}; the branch and the checkout are kept; decision {decision} is open: "
-              f"{BLOCK_REASON}")
+    print(f"{node_id}: stays IN-PROGRESS; run `brief <graph.md> {node_id} --kind triage` and send the brief "
+          "and the failure output above to a fresh triage subagent")
     print(f"push: {pushed}")
-    return 3 if blocked else 1
+    return 1
 
 
 def push_target(ctx: Context) -> tuple[str, str] | None:
@@ -883,6 +953,7 @@ def undo_keep(ctx: Context, sha: str, files: dict[Path, bytes]) -> str | None:
 def cmd_keep(ctx: Context, args) -> int:
     graph, node_id = ctx.graph, args.id
     refuse_default_branch(ctx)
+    refuse_dirty_graph(ctx)
     row = find_row(graph, node_id)
     if row.state != "IN-PROGRESS":
         raise Refusal(f"{node_id} is {row.state}, not IN-PROGRESS")
@@ -900,7 +971,10 @@ def cmd_keep(ctx: Context, args) -> int:
     if git_out(wt, "status", "--porcelain"):
         raise Refusal(f"{node_id}: the checkout {wt_ref} is dirty; commit the work, then keep")
     names = git_out(wt, "diff", "--name-only", f"{ctx.work}...{branch}").splitlines()
-    touched = sorted(set(names) & {ctx.rel(name) for name in GRAPH_FILES})
+    prefix = "" if ctx.dir == "." else ctx.dir + "/"
+    forbidden = {ctx.rel(name) for name in NODE_FORBIDDEN}
+    nodes_prefix = f"{prefix}nodes/"
+    touched = sorted(n for n in set(names) if n in forbidden or n.startswith(nodes_prefix))
     if touched:
         raise Refusal(f"{node_id}: the node branch changes {', '.join(touched)}; "
                       "graph files change only on the work branch")
@@ -994,40 +1068,89 @@ def cmd_keep(ctx: Context, args) -> int:
     return 0
 
 
-def cmd_block(ctx: Context, args) -> int:
+def cmd_drop(ctx: Context, args) -> int:
     graph, node_id = ctx.graph, args.id
+    refuse_default_branch(ctx)
+    refuse_dirty_graph(ctx)
     row = find_row(graph, node_id)
     if row.closed:
-        raise Refusal(f"{node_id} is {row.state.split('(')[0]}; only an open node can be blocked")
-    if row.state.startswith("BLOCKED("):
-        raise Refusal(f"{node_id} is {row.state} already; its open decision is in {ctx.rel(wg.DECISIONS)}")
+        raise Refusal(f"{node_id} is {row.state} already")
     reason = cell(args.reason)
     if not reason:
-        raise Refusal("--reason needs a text")
+        raise Refusal("--reason needs an evidence text")
+    state = f"DROPPED({reason})"
+    match = WT_RE.search(row.refs)
+    wt_ref = match.group(1).strip() if match else None
+    wt = ctx.top / wt_ref if wt_ref else None
+    branch = ctx.node_branch(node_id)
+    parts = [p.strip() for p in row.refs.split(";") if p.strip() and not p.strip().startswith("wt ")]
+    refs = "; ".join(parts) if parts else wg.NONE
     lines = list(graph.docs[wg.GRAPH])
-    state = blocked_state(lines[row.index], None, "", reason, ("BLOCKED(…)",))
-    lines[row.index] = row_line(lines[row.index], state, None)
-    add_log(lines, log_line(f"{node_id}: BLOCKED: {reason}", fit=True))
-    refuse_dirty_ledger(ctx)
-    ledger = ledger_lines(graph)
-    decision = add_decision(ledger, f"{node_id} BLOCKED: {reason}", "author", BLOCK_REASON, "open")
+    lines[row.index] = row_line(lines[row.index], state, refs)
     if ctx.dry:
-        return planned([f"set {node_id} {state}", f"append the Log entry `{node_id}: BLOCKED: {reason}`",
-                        f"append the open row {decision} to {ctx.rel(wg.DECISIONS)}",
-                        f"commit {ctx.rel(wg.GRAPH)} and {ctx.rel(wg.DECISIONS)} on {ctx.work}: "
-                        f"work({node_id}): block",
-                        push_plan(ctx, args.no_push)])
-    commit = save(ctx, {wg.GRAPH: lines, wg.DECISIONS: ledger}, f"work({node_id}): block")
+        actions = [f"set {node_id} {state} with Refs `{refs}`",
+                   f"commit {ctx.rel(wg.GRAPH)} on {ctx.work}: work({node_id}): drop",
+                   push_plan(ctx, args.no_push)]
+        if wt_ref:
+            actions.append(f"git worktree remove --force {wt_ref}; git branch -D {branch}")
+        return planned(actions)
+    files = graph_files(ctx)
+    moves: list[str] = []
+    notes: list[str] = []
+    try:
+        wg.write_docs(graph, {wg.GRAPH: lines})
+        try:
+            moves = wg.archive(wg.load(graph.path))
+        except ValueError as err:
+            notes.append(f"archive: refused ({str(err).splitlines()[0]}); run archive when it is fixed")
+        ctx.graph = wg.load(graph.path)
+        commit = save(ctx, {wg.GRAPH: ctx.graph.docs[wg.GRAPH]}, f"work({node_id}): drop", graph_changes(ctx))
+    except BaseException as err:
+        for path in graph_files(ctx):
+            if path not in files:
+                path.unlink()
+        for path, content in files.items():
+            if not path.is_file() or path.read_bytes() != content:
+                path.write_bytes(content)
+        if not isinstance(err, Exception):
+            raise
+        raise
+    for note in notes:
+        print(note)
     pushed = push(ctx, args.no_push)
     print(f"node: {node_id}")
     print(f"state: {state}")
-    print(f"decision: {decision} open")
+    for move in moves:
+        print(f"archive: {move}")
     print(f"commit: {commit}")
     print(f"push: {pushed}")
+    if wt is not None and wt.exists():
+        removal = git(ctx.top, "worktree", "remove", "--force", str(wt), check=False)
+        if removal.returncode != 0:
+            print(f"not removed: {wt_ref} and {branch} ({why(removal)}); remove them by hand")
+        elif git_ok(ctx.top, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"):
+            deletion = git(ctx.top, "branch", "-D", branch, check=False)
+            if deletion.returncode != 0:
+                print(f"removed: {wt_ref}")
+                print(f"not removed: {branch} ({why(deletion)}); delete the branch by hand")
+            else:
+                print(f"removed: {wt_ref}, {branch}")
+        else:
+            print(f"removed: {wt_ref}")
+    elif git_ok(ctx.top, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"):
+        deletion = git(ctx.top, "branch", "-D", branch, check=False)
+        if deletion.returncode == 0:
+            print(f"removed: {branch}")
+        else:
+            print(f"not removed: {branch} ({why(deletion)}); delete the branch by hand")
+    stuck_nodes = wg.stuck(wg.load(graph.path))
+    if stuck_nodes:
+        print(f"stuck: {', '.join(stuck_nodes)}")
     return 0
 
 
 def cmd_log(ctx: Context, args) -> int:
+    refuse_dirty_graph(ctx)
     if not args.entry.strip():
         raise Refusal("log needs an entry")
     row = log_line(args.entry)
@@ -1150,6 +1273,21 @@ def review_base(ctx: Context) -> str:
                   "the review range starts at its merge base with the work branch")
 
 
+def authority_specs(ctx: Context) -> list[str]:
+    """Spec paths from the graph header's Authority line, relative to repo root."""
+    authority = [value for _, value in header_rules(ctx.graph.docs[wg.GRAPH], ("Authority",))]
+    specs = [path.relative_to(ctx.top).as_posix() for value in authority for path in named_files(value, ctx.graph)]
+    return specs or ([" ".join(authority)] if authority else [wg.NONE])
+
+
+def floor_lines(ctx: Context) -> list[str]:
+    """Floor checks from docs/agents/profile.md, else graph.md's Verification floor section."""
+    floor = profile(ctx.top).get("floor")
+    if floor:
+        return [f"floor: `{floor}`"]
+    return [f"floor: {item}" for item in section_items(ctx.graph.docs.get(wg.GRAPH, []), "Verification floor")]
+
+
 def brief_review(ctx: Context) -> int:
     """The brief of the branch review: pointers, the severity scale, the rules
     and the probe list."""
@@ -1158,20 +1296,15 @@ def brief_review(ctx: Context) -> int:
     print(f"brief: review — the branch {ctx.work}")
     print(f"repo: {ctx.top}")
     print(f"graph: {ctx.rel(wg.GRAPH)} (read the header)")
-    authority = [value for _, value in header_rules(graph.docs[wg.GRAPH], ("Authority",))]
-    specs = [path for value in authority for path in named_files(value, graph)]
-    for path in specs:
-        print(f"spec: {path.relative_to(ctx.top).as_posix()}")
-    if not specs:
-        print(f"spec: {' '.join(authority) or wg.NONE}")
+    for spec in authority_specs(ctx):
+        print(f"spec: {spec}")
     print(f"decisions: {ctx.rel(wg.DECISIONS)}" if wg.DECISIONS in graph.docs
           else f"decisions: none (no {wg.DECISIONS})")
     if (ctx.top / REVIEW_FILE).is_file():
         print(f"review rules: {REVIEW_FILE}")
     print(f"diff: git -C {ctx.top} diff {base}..HEAD")
-    floor = profile(ctx.top).get("floor")
-    if floor:
-        print(f"floor: `{floor}`")
+    for line in floor_lines(ctx):
+        print(line)
     for title, block in (("severity:", SEVERITY), ("rules:", REVIEW_RULES), ("probe:", PROBES)):
         print(title)
         for line in block:
@@ -1186,7 +1319,7 @@ def cmd_brief(ctx: Context, args) -> int:
             raise Refusal("brief: review takes no node id: it covers the whole branch")
         return brief_review(ctx)
     if node_id is None:
-        raise Refusal("brief: implement needs a node id")
+        raise Refusal(f"brief: {args.kind} needs a node id")
     row = find_row(graph, node_id)
     fields = wg.contract(graph, node_id)
     if fields is None:
@@ -1204,6 +1337,10 @@ def cmd_brief(ctx: Context, args) -> int:
     print(f"repo: {ctx.top}")
     print(f"node: {ctx.rel('nodes/' + node_id + '.md')}")
     print(f"graph: {ctx.rel(wg.GRAPH)} (read the header)")
+    for spec in authority_specs(ctx):
+        print(f"spec: {spec}")
+    print(f"decisions: {ctx.rel(wg.DECISIONS)}" if wg.DECISIONS in graph.docs
+          else f"decisions: none (no {wg.DECISIONS})")
     producers: list[str] = []
     for _, producer in wg.consumed_items(fields.get("Consumes", wg.NONE))[0]:
         if producer not in producers:
@@ -1220,7 +1357,27 @@ def cmd_brief(ctx: Context, args) -> int:
     print(f"acceptance: {fields.get('Acceptance', wg.NONE)}")
     if prof.get("keep-check"):
         print(f"keep-check: `{prof['keep-check']}`")
+    if args.kind == "triage":
+        return brief_triage(ctx, graph, node_id, row)
     for title, block in (("rules:", IMPLEMENT_RULES), ("probe:", PROBES), ("report:", IMPLEMENT_REPORT)):
+        print(title)
+        for line in block:
+            print(line)
+    return 0
+
+
+def brief_triage(ctx: Context, graph, node_id: str, row) -> int:
+    """The tail of the triage brief: the attempts, the failure, the rules and
+    the required report. Prints pointers and the Log; edits no file."""
+    archived = [(day, event) for _, day, event in wg.log_entries(graph.docs.get(wg.HISTORY, []))]
+    attempts = [(day, event) for day, event in archived + list(graph.log) if event.startswith(f"{node_id} attempt")]
+    print("attempts (what has been tried):")
+    for day, event in attempts:
+        print(f"- {day} {event}")
+    if not attempts:
+        print(f"- none in the Log of {ctx.rel(wg.GRAPH)} or in {wg.HISTORY}")
+    print("failure: the controller appends the failed keep output here; the tool keeps only the Log line above")
+    for title, block in (("rules:", TRIAGE_RULES), ("report:", TRIAGE_REPORT)):
         print(title)
         for line in block:
             print(line)
@@ -1276,9 +1433,10 @@ def pull_request(ctx: Context) -> tuple[str, str | None]:
         return "no pull request", "gh is not installed; the pull request state was not read"
     try:
         done = subprocess.run(["gh", "pr", "view", "--json", PR_FIELDS], cwd=ctx.top, capture_output=True,
-                              text=True, errors="replace", env=clean_env())
+                              text=True, errors="replace", stdin=subprocess.DEVNULL, timeout=GH_TIMEOUT,
+                              env=clean_env())
         data = json.loads(done.stdout) if done.returncode == 0 else None
-    except (OSError, ValueError):
+    except (OSError, ValueError, subprocess.SubprocessError):
         data = None
     if not isinstance(data, dict):
         return "no pull request", None
@@ -1298,20 +1456,16 @@ def cmd_report(ctx: Context, args) -> int:
     for row in graph.rows:
         key = row.state.split("(")[0]
         tally[key] = tally.get(key, 0) + 1
-    print("states: " + " · ".join(f"{name} {tally[name]}" for name in STATES))
+    shown = ("TODO", *(("PLANNED",) if tally["PLANNED"] else ()), "IN-PROGRESS", "DONE", "DROPPED")
+    print("states: " + " · ".join(f"{name} {tally[name]}" for name in shown))
     closed = [(r, "") for r in graph.rows if r.state == "DONE"]
     closed += [(r, " (history.md)") for r in graph.history if r.state == "DONE"]
     for row, where in closed:
         print(f"closed: {row.id} {row.refs.split(';')[0].strip() or wg.NONE}{where}")
     if not closed:
         print(f"closed: {wg.NONE}")
-    blocked = [r for r in graph.rows + graph.extra if r.state.startswith("BLOCKED(")]
-    for row in blocked:
-        print(f"blocked: {row.id} {row.state[len('BLOCKED('):-1]}")
-    if not blocked:
-        print(f"blocked: {wg.NONE}")
     if wg.DECISIONS in graph.docs:
-        tally = {"approved": 0, "proposed": 0, "open": 0}
+        tally = {"approved": 0, "proposed": 0, "open": 0, "replaced": 0}
         for decision in wg.decisions(graph):
             if decision.kind in ("proposed", "open"):
                 print(f"decision {decision.kind}: {decision.id} {decision.decision}")
@@ -1336,9 +1490,8 @@ def cmd_report(ctx: Context, args) -> int:
         print(f"branch link: {link}")
     print(f"pushed: {pushed_state(ctx)}")
     print(f"last reviewed head: {reviewed_state(ctx)}")
-    floor = profile(ctx.top).get("floor")
-    if floor:
-        print(f"floor: `{floor}`")
+    for line in floor_lines(ctx):
+        print(line)
     state, note = pull_request(ctx)
     print(f"pull request: {state}")
     if note:
@@ -1346,7 +1499,7 @@ def cmd_report(ctx: Context, args) -> int:
     return 0
 
 
-COMMANDS = {"start": cmd_start, "keep": cmd_keep, "block": cmd_block, "log": cmd_log, "decide": cmd_decide,
+COMMANDS = {"start": cmd_start, "keep": cmd_keep, "drop": cmd_drop, "log": cmd_log, "decide": cmd_decide,
             "approve": cmd_approve, "brief": cmd_brief, "report": cmd_report}
 
 
@@ -1358,7 +1511,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     def add(name: str, text: str, node: bool = False, pushes: bool = True) -> argparse.ArgumentParser:
         command = sub.add_parser(name, help=text, description=text)
-        command.add_argument("graph", type=Path, help="the path of graph.md")
+        command.add_argument("graph", type=Path, help="the path of graph.md (or decisions.md for decide/approve)")
         if node:
             command.add_argument("id", help="the node id")
         command.add_argument("--dry-run", action="store_true", help="print the actions, change nothing")
@@ -1367,12 +1520,14 @@ def build_parser() -> argparse.ArgumentParser:
                                  help="do not push the work branch after the commit")
         return command
 
-    add("start", "open a ready node: checkout and branch; refused until D1 of decisions.md is approved (Gate 1); "
-        "runs no check", node=True)
-    add("keep", "grade the merged tree and land the node, or count a failed attempt (exit 3 at the third: the node "
-        "is BLOCKED with an open decision); a merge conflict is a refusal that counts no attempt", node=True)
-    block = add("block", "set the node BLOCKED and append an open decision; its branch and checkout stay", node=True)
-    block.add_argument("--reason", required=True, help="why the node is blocked")
+    start = add("start", "open a ready node: checkout and branch; refused until D1 of decisions.md is approved "
+                "(Gate 1); runs no check", node=True)
+    start.add_argument("--resume", action="store_true",
+                       help="re-attach a missing checkout for an IN-PROGRESS node from its branch")
+    add("keep", "grade the merged tree and land the node, or log a failed attempt (exit 1; the node stays "
+        "IN-PROGRESS; run the triage brief); a merge conflict is a refusal that counts no attempt", node=True)
+    drop = add("drop", "set an open node DROPPED(<evidence>) and remove its checkout/branch if started", node=True)
+    drop.add_argument("--reason", required=True, help="evidence for dropping the node (e.g. `see D5`)")
     log = add("log", "append a dated Log entry")
     log.add_argument("entry", help=f"the entry; the row is at most {wg.LOG_ENTRY_CAP} characters")
     decide = add("decide", f"append a row to {wg.DECISIONS} and print its id; the row is proposed unless --open "
@@ -1388,23 +1543,49 @@ def build_parser() -> argparse.ArgumentParser:
                   "only in the same call as, or after, every other proposed row (Gate 1)")
     approve.add_argument("ids", nargs="+", metavar="id", help="the row ids (D<n> ...), or `all`: every proposed row")
     approve.add_argument("--words", required=True, metavar="WORDS", help="the operator's words of approval")
-    brief = add("brief", "print a subagent brief made of pointers: implement for one node, review for the whole "
-                "branch", pushes=False)
-    brief.add_argument("id", nargs="?", help="the node id (implement only)")
-    brief.add_argument("--kind", required=True, choices=["implement", "review"])
-    add("report", "states, closed and blocked nodes, decisions, backlog, branch and pull request", pushes=False)
+    brief = add("brief", "print a subagent brief made of pointers: implement or triage for one node, review for the "
+                "whole branch", pushes=False)
+    brief.add_argument("id", nargs="?", help="the node id (implement and triage)")
+    brief.add_argument("--kind", required=True, choices=["implement", "triage", "review"])
+    add("report", "states, closed nodes, decisions, backlog, branch and pull request", pushes=False)
     return parser
+
+
+def load_standalone_ledger(path: Path):
+    """Load decisions.md directly without graph.md, for decide/approve before plan-work or after close."""
+    doc = wg.read_doc(path)
+    docs = {wg.DECISIONS: doc[0]} if doc is not None else {}
+    newlines = {wg.DECISIONS: doc[1]} if doc is not None else {}
+    graph = wg.Graph(path=path.parent / wg.GRAPH, docs=docs, newlines=newlines,
+                     settings={}, rows=[], history=[], log=[], missing=True)
+    defects: list[str] = []
+    if doc is not None:
+        for i, line in enumerate(doc[0], 1):
+            if wg.CONFLICT_RE.match(line.rstrip()):
+                defects.append(f"{wg.DECISIONS}:{i}: conflict marker; resolve the merge first")
+                break
+        if not defects:
+            defects = wg.decision_defects(graph)
+    return graph, defects
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    graph = wg.load(args.graph)
-    defects = wg.check(graph)
-    if defects:
-        for defect in defects:
-            print(defect)
-        print(f"{args.graph}: the graph is not valid; {args.command} refused")
-        return 1
+    if args.command in ("decide", "approve") and args.graph.name == wg.DECISIONS:
+        graph, defects = load_standalone_ledger(args.graph)
+        if defects:
+            for defect in defects:
+                print(defect)
+            print(f"{args.graph}: the ledger is not valid; {args.command} refused")
+            return 1
+    else:
+        graph = wg.load(args.graph)
+        defects = wg.check(graph)
+        if defects:
+            for defect in defects:
+                print(defect)
+            print(f"{args.graph}: the graph is not valid; {args.command} refused")
+            return 1
     try:
         return COMMANDS[args.command](context(graph, args.dry_run), args)
     except Refusal as err:

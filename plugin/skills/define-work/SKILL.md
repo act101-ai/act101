@@ -5,62 +5,42 @@ description: Turns a request into a design document and the first decisions-ledg
 
 # Define Work
 
-This skill answers "what should we build". It writes `design.md` and the
-first ledger rows. It does not plan or build, and it opens no pull request.
+Answers "what should we build". Writes `design.md` and `decisions.md`. Does not plan, build, or open a PR.
 
-Read `../work-graph/references/process-common.md` ("common §n") one time
-in the session. `graph-format.md` beside it is "format §n".
+Read `../work-graph/references/process-common.md` ("common §n") once per session. `graph-format.md` beside it is "format §n".
 
 ## Procedure
 
-1. **Size** the request (common §4). Small work gets no design: follow the
-   Small flow.
+1. **Size** the request (common §4). Small work skips design: follow the Small flow.
 
-2. **Recon.** Read the project instructions, the repo profile (common §7),
-   the code and docs where the request lands, and the operator's
-   material, with an earlier `design.md` and `decisions.md`. Answer from
-   the repo what the repo can answer.
+2. **Recon.** Read project instructions, repo profile (common §7), relevant code/docs, and any prior `design.md` and `decisions.md`. Answer from the repo whatever the repo can answer.
 
-3. **Interview.** You and the operator build one picture of the work. The
-   operator holds the intent. You hold the detail of the repo.
+3. **Interview.** Build one picture with the operator (operator holds intent; you hold repo detail).
 
-   Think about what you would have to guess to write the specification.
-   One of those guesses is the most basic: the others rest on it. Ask the
-   operator about that one.
+   Identify what you would have to guess to write the spec. Pick the most foundational guess that others rest on and ask about that one first. Re-evaluate from each answer; do not front-load a questionnaire.
 
-   The answer changes the picture, so think again from the new picture.
-   What you ask next comes from that, and you do not know it before.
+   Before asking, explain the choice and why it matters in plain words, give your recommendation, and state what each option leads to.
 
-   The operator does not have your context in mind. Say what the choice
-   is and why it matters, in plain words, before you ask. Give your
-   recommendation and what each answer leads to.
+   Capture operator statements as `approved` rows (common §5). Stop when you can write the spec without guessing.
 
-   Record what the operator states as `approved` rows (common §5). You
-   are done when you can write the specification without a guess.
-
-4. **Write `design.md`** in the program's directory (format §1). The
-   project's template wins. Otherwise cover:
+4. **Write `design.md`** in the program directory (format §1). Project templates win; otherwise cover:
    - intent;
    - goals and non-goals;
-   - the behaviour and the interfaces;
-   - the seams where a test drives each behaviour;
-   - alternatives rejected, each with its reason;
-   - acceptance, as checks a command can decide.
+   - behaviour and interfaces;
+   - seams where tests drive each behaviour;
+   - rejected alternatives with reasons;
+   - acceptance as command-decidable checks.
 
-   The design is the size of the request: each mechanism the request did
-   not ask for names the failure it prevents and its cost. Each limit,
-   timeout, expiry or deletion rule cites the operator request it comes
-   from; one with no source is removed. List no file paths: the node
-   contracts hold them.
+   Size the design to the request: every unrequested mechanism names the failure it prevents and its cost. Every limit, timeout, expiry or deletion rule cites the operator request it came from; remove any without a source. List no implementation file paths (node contracts hold them).
 
-5. **Write `decisions.md`** by hand (common §5). Row D1 is
-   `proposed`.
+5. **Write `decisions.md`** on a work branch (create one if on the default branch). Record rows with `work_graph.py decide <decisions.md> ...` (common §5, §11; creates D1 `proposed` automatically). If no row besides D1 exists, write the header and D1 `proposed` by hand. Validate with `work_graph.py check <decisions.md>`.
 
-6. **Commit and push** the two files on a work branch (create one on the
-   default branch).
+6. **Commit and push** `design.md` and `decisions.md` by the operator's procedure (instruction files).
 
-7. **Hand over.** When the request includes planning or building,
-   continue with plan-work; Gate 1 runs there. Otherwise run the gate on
-   the design's rows (common §6); D1 stays `proposed`.
+7. **Hand over.** Never offer to plan or continue into plan-work. If any row besides D1 is `proposed`, run the gate on those rows (common §6) and record answers with `work_graph.py approve <decisions.md>`; D1 stays `proposed`. Commit and push if changed. Print this prompt for a new session:
+
+   ```
+   plan the work in <design path> on branch <branch>
+   ```
 
 Nothing is built before Gate 1.

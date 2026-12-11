@@ -1,6 +1,6 @@
 ---
 name: diagnose-defect
-description: Finds the root cause of a defect and fixes it at the cause, proven by a test that failed first. Use when something is broken and its cause is not yet known, before proposing a fix, such as a bug, a failing or flaky test, a crash or error message, a regression ("this used to work"), a failure seen only in CI, or a performance regression.
+description: 'Finds the root cause of a defect and fixes it at the cause, proven by a test that failed first. Use when something is broken and its cause is not yet known, before proposing a fix: a bug, a failing or flaky test, a crash or error message, a regression ("this used to work"), a failure seen only in CI, or a performance regression.'
 ---
 
 # Diagnose Defect
@@ -22,8 +22,8 @@ separate checkout at that commit, which this skill creates and removes
 after (step 4).
 
 When this skill runs inside a planned unit of work, a defect that blocks the
-unit is fixed in the unit, inside its files. A defect outside the unit's
-files is reported for a new unit and not fixed here.
+unit is fixed in the unit, on the unit's branch, even outside the unit's
+files. It is never deferred to a new unit.
 
 ## Procedure
 

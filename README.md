@@ -302,10 +302,13 @@ act status               # detected languages, LSP readiness, available tools
 | Linux   | x86_64       | `act-x86_64-unknown-linux-musl.tar.gz` (static) |
 | Linux   | x86_64       | `act-x86_64-unknown-linux-gnu.tar.gz`           |
 | Linux   | aarch64      | `act-aarch64-unknown-linux-gnu.tar.gz`          |
-| macOS   | x86_64       | `act-x86_64-apple-darwin.tar.gz`                |
 | macOS   | aarch64      | `act-aarch64-apple-darwin.tar.gz`               |
 | Windows | x86_64       | `act-x86_64-pc-windows-msvc.zip`                |
 | Windows | aarch64      | `act-aarch64-pc-windows-msvc.zip`               |
+
+Intel Macs (x86_64) are no longer supported. The last release with an Intel Mac build
+is v2.9.7. On an Apple Silicon Mac, `install.sh` installs the arm64 build even from a
+shell that runs under Rosetta.
 
 The Linux musl build is statically linked and has no libc version requirement — use it
 if you see `GLIBC_X.YY not found` from the glibc build.

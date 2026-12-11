@@ -5,52 +5,37 @@ description: Plans work as a resumable work graph of vertical-slice nodes with c
 
 # Plan Work
 
-This skill answers "how do we build this design". It cuts `design.md` into
-a work graph and ends with Gate 1. It does not run the graph, and it opens
-no pull request.
+Answers "how do we build this design". Cuts `design.md` into a work graph and ends at Gate 1. Does not run the graph or open a PR.
 
-Read `../work-graph/references/process-common.md` ("common §n") and
-`../work-graph/references/graph-format.md` ("format §n") one time in the
-session.
+Read `../work-graph/references/process-common.md` ("common §n") and `../work-graph/references/graph-format.md` ("format §n") once per session.
 
 ## Procedure
 
-1. **Entry.** Small work (common §4) gets no graph: follow the Small flow.
-   When the program has no `design.md`, run define-work first. When it has
-   a graph already, add the new work to that graph.
+1. **Entry.** Small work (common §4) gets no graph: follow the Small flow. Without `design.md`, run define-work first. If a graph already exists, add the new nodes to it and record the added scope as a `proposed` row in `decisions.md`.
 
-2. **Read** `design.md`, `decisions.md`, the project instructions and the
-   repo profile (common §7). When the project declares a workflow that the
-   work adopts, record it in the header's **Workflows:** line.
+2. **Read** `design.md`, `decisions.md`, project instructions and repo profile (common §7). Record any adopted project workflow in the header's **Workflows:** line.
 
-3. **Cut the nodes as vertical slices.** Each node answers "what can be
-   demonstrated when this node is done". Then make a merge pass: join a
-   node that cannot be demonstrated alone with the node that needs it.
+3. **Cut vertical slices.** Each node answers "what can be demonstrated when done". Then merge any node that cannot be demonstrated alone into the node that needs it.
 
-4. **Draw the edges.** An edge exists only for a real dependency: a node
-   consumes what another node produces, or changes a file that node
-   creates.
+4. **Draw edges** only for real dependencies: consuming another node's output, or changing a file it creates/changes.
 
-5. **Choose the capability** of each node (common §8).
+5. **Assign capabilities** (common §8).
 
-6. **Write the header** (format §2) and **the contracts** (format §4) from
-   the templates. Open rows beyond the 25 that `graph.md` allows go to
-   `backlog.md` (`../work-graph/references/full-machinery.md`).
+6. **Write the header** (format §2) and **contracts** (format §4) from the templates. Open rows beyond 25 go to `backlog.md` (`../work-graph/references/full-machinery.md`).
 
-7. **Write the rows.** Each choice of the plan that passes the row test is
-   a `proposed` row, written with `decide` (common §5).
+7. **Record choices.** Each plan choice passing the row test is a `proposed` row via `decide` (common §5).
 
-8. **Check** these three, and correct what they find:
+8. **Verify** and fix:
    - every design requirement maps to a node;
    - every cited file and symbol was opened;
-   - `check` exits 0.
+   - `work_graph.py check <graph.md>` exits 0.
 
-9. **Commit and push** the graph files on the work branch. Make sure that
-   version control ignores the worktrees directory.
+9. **Commit and push** the plan by the operator's procedure (instruction files). Ensure `.gitignore` ignores the `worktrees=` directory (`start` enforces it).
 
-10. **Gate 1** (common §6). Give the operator the branch, the design path
-    and the graph path, then show the rows.
+10. **Gate 1** (common §6). Give the operator the branch, design path and graph path, then run guided review on the waiting rows. Wait for the operator's answers and record them with `approve` before step 11.
 
-11. **Hand over.** When the request includes running the graph, continue
-    with execute-work now. Any session can continue
-    with "resume the work in `<graph path>`".
+11. **Hand over.** Never offer to start the work or continue into execute-work. After Gate 1 closes, print this prompt for a new session:
+
+    ```
+    run the work graph in <graph path> on branch <branch>
+    ```
