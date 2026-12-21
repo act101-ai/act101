@@ -80,6 +80,7 @@ One entry per directory in `skills/`; each skill's own file carries its tier and
 - `refactoring` — Semantic refactoring with preview and undo: rename, extract, inline, move
 - `safe-to-merge` — Deterministic merge verdict (MERGE / REVIEW / BLOCK / UNKNOWN) over every changed function via `act gate`
 - `security-surface` — AppSec surface report: dangerous constructs, secret-touching code, source→sink taint flows
+- `take-it-from-here` — Finish work the operator started (a roadmap, a partial design, a half-run work graph, an undelivered branch): find the stage it has reached, run the remaining stages of `define-work`, `plan-work`, `execute-work` and `deliver-work` in one session with the agent recording each decision, stop once at Gate 2, and deliver one final pull request (several programs as stacked pull requests under it)
 - `verify-refactor` — Verify a refactor preserved behavior: contract, side-effect, and CFG-equivalence checks
 - `work-graph` — Shared process rules (the decisions ledger `decisions.md`, the two gates, the one review), work-graph format, templates, ledger contract, full machinery and scripts used by `define-work`, `plan-work`, `execute-work` and `deliver-work` (not directly invocable; no SKILL.md by design)
 - `where-bugs-live` — Find the riskiest code by combining churn, complexity, co-change coupling, and ownership

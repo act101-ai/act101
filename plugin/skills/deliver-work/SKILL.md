@@ -21,8 +21,9 @@ Read `../work-graph/references/process-common.md` ("common §n") once per sessio
 
 3. **Close the program,** with a graph. Run `report` first (for step 8), then run
    `work_graph.py close <graph> --sweep --approval "<words>"` and commit its changes on the delivery branch.
-   - It carries each node that is not `DONE` or `DROPPED` to `backlog.md` as an open line; when any are carried, it adds a closeout row to `decisions.md` (`approved` with `--approval`, else `proposed`).
-   - A merged delivery PR leaves no `graph.md`, `history.md` or `nodes/` behind (`decisions.md`, `design.md` and an open `backlog.md` stay; format §1).
+   - It carries each node that is not `DONE` or `DROPPED` to `backlog.md`; when any are carried, it adds a closeout row to `decisions.md`.
+   - It then moves every open `backlog.md` line to the product backlog and deletes `backlog.md` (format §1); report the counts.
+   - A merged delivery PR leaves no `graph.md`, `history.md` or `nodes/` behind (`decisions.md` and `design.md` stay; format §1).
    - `--sweep` also closes each other program of the repository whose nodes are all `DONE` or `DROPPED`, and keeps a program that a still-open program's files name (report kept programs).
    - For `<words>`, quote exactly what the operator wrote to authorize delivery (e.g. "ship it"). Never invent them: omit `--approval` if none were given.
    - Keep the ledger summary of `close` for the PR body and step 8.

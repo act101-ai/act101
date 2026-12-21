@@ -6,7 +6,9 @@ With another ledger none of this applies.
 - **Open rows and backlog.** `graph.md` holds at most 25 open rows.
   `backlog.md` holds the open rows that wait for a slot, and the findings
   that do not block; a closed row in it is a defect, because closed rows go
-  to `history.md`.
+  to `history.md`. At closeout `close` carries each of these rows into
+  `backlog.md` as an open line and hands them to the product backlog, so
+  `backlog.md` does not survive the program (`graph-format.md` §1).
 - **A finding that does not block** is one row in `backlog.md`, with
   Capability `—` and no contract (`graph-format.md` §1). The report lists
   it.

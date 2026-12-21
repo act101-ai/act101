@@ -15,9 +15,11 @@ Program files live in `docs/work/<program>/` unless the project sets another con
 
 A node branch changes none of these files (`keep` refuses it).
 
-A merged delivery PR closes the program. At closeout, `close` carries each node that is not `DONE` or `DROPPED` (in `graph.md` or `history.md`) to `backlog.md` as an open line with its contract text, adds a closeout row to `decisions.md` when any node is carried (`approved` with `--approval`, else `proposed`), then deletes `graph.md`, `history.md`, `nodes/` and a `backlog.md` with no open line. `decisions.md` and `design.md` stay. An open backlog line is a list item neither struck through (`~~text~~`) nor checked (`[x]`).
+A merged delivery PR closes the program: `close` carries each node that is not `DONE` or `DROPPED` (in `graph.md` or `history.md`) to `backlog.md` as an open line with its contract text, adds a closeout row to `decisions.md` when any node is carried (`approved` with `--approval`, else `proposed`), moves every open line of `backlog.md` to the product backlog, then deletes `graph.md`, `history.md`, `nodes/` and a `backlog.md` with no open line. `decisions.md` and `design.md` stay. An open backlog line is a list item neither struck through (`~~text~~`) nor checked (`[x]`).
 
-With `--sweep`, `close` also closes every other finished program of the repository (`docs/*/<program>/graph.md` or sibling programs with `<!-- work-graph -->`), unless a still-open program's files name its `graph.md`, `history.md` or `nodes/`.
+The product backlog is `backlog` of `docs/agents/profile.md`, else a `backlog.md` beside the program; with neither, or `none`, nothing moves. Moved lines go under a heading naming the program and the date; a duplicate is skipped, a closed line reported as dropped.
+
+With `--sweep`, `close` also closes every other finished program (`docs/*/<program>/graph.md` or siblings with `<!-- work-graph -->`), unless an open program's files name its `graph.md`, `history.md` or `nodes/`.
 
 ## 2. The header
 

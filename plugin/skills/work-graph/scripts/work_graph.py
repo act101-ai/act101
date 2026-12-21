@@ -10,8 +10,9 @@ skills. Standard library only.
     work_graph.py archive <graph.md> [--dry-run]
                                        move closed rows and old Log entries to history.md
     work_graph.py close   <graph.md> [--dry-run] [--approval "<words>"] [--sweep [--repo <dir>]]
-                                       carry unfinished nodes to backlog.md, then delete graph.md,
-                                       history.md and nodes/ (and a backlog.md with no open line)
+                                       carry unfinished nodes to backlog.md, move its open lines to the
+                                       product backlog (`backlog` in docs/agents/profile.md), then delete
+                                       graph.md, history.md, nodes/ (and a backlog.md with no open line)
 
     --rows <file|->  read the nodes from a custom ledger's JSON export instead of
                      the node table (check, ready, status; archive then moves only
@@ -97,8 +98,10 @@ graph commands (this file):
   close   <graph.md> [--dry-run] [--approval "<words>"] [--sweep [--repo <dir>]]
                          carry each node that is not DONE or DROPPED to backlog.md (and when any
                          are carried, record a closeout row: approved in --approval words, else
-                         proposed), then delete graph.md, history.md, nodes/ and a backlog.md with
-                         no open line; --sweep also closes each other finished program of the
+                         proposed), move the open lines of backlog.md to the product backlog (the
+                         `backlog` key of docs/agents/profile.md, else a backlog.md beside the
+                         program directory; `none` turns it off), then delete graph.md, history.md,
+                         nodes/ and a backlog.md with no open line; --sweep also closes each other finished program of the
                          repository, unless an open program's files name its graph.md, history.md
                          or nodes/
 """
@@ -853,11 +856,69 @@ def ledger_summary(graph: Graph, unfinished: list[Row], decision_lines: list[str
             f"ledger: backlog open lines before {backlog_before} · after {backlog_before + len(unfinished)}"]
 
 
+def product_backlog(graph: Graph, run) -> Path | None:
+    """The product backlog that `close` hands open lines to, or None. The `backlog` key of
+    docs/agents/profile.md names it (relative to the repository top; `none`, `-`, `—` or empty
+    turns the handoff off); without the key, the backlog.md beside the program directory, when
+    it exists. None too without a git work tree, or when it is the program's own backlog.md."""
+    try:
+        top = repo_root(graph.root)
+    except ValueError:
+        return None
+    lines = read_lines(top / run.PROFILE_FILE) or []
+    keys = {m.group(1): m.group(3).strip() for m in map(run.PROFILE_RE.match, lines) if m}
+    if "backlog" in keys:
+        if keys["backlog"].lower().strip() in ("none", "—", "-", ""):
+            return None
+        path = top / keys["backlog"]
+    else:
+        path = graph.root.parent / BACKLOG
+        if not path.is_file():
+            return None
+    return None if path.resolve() == (graph.root / BACKLOG).resolve() else path
+
+
+def hand_off(source: Path, product: Path, program: str, dry_run: bool,
+             pending: list[str] | None = None) -> tuple[list[str], int, int]:
+    """Move the open lines of `source`, and the `pending` lines a dry run would carry into it,
+    to the end of `product` under `## <program> — <date>` (local date), skipping a line that is
+    already open there. Returns the report lines (moved, skipped, and the closed lines that go
+    away with `source`), the number moved and the number skipped."""
+    open_here = open_backlog_lines(source)
+    wanted = open_here + (pending or [])
+    if not wanted:
+        return [], 0, 0
+    items = [m for m in map(BACKLOG_ITEM_RE.match, read_lines(source) or []) if m]
+    present = set(open_backlog_lines(product))
+    kept: list[str] = []
+    for text in wanted:
+        if text not in present and text not in kept:
+            kept.append(text)
+    skipped = len(wanted) - len(kept)
+    if kept and not dry_run:
+        old = read_lines(product)
+        body = old if old is not None else ["# Backlog", ""]
+        while body and not body[-1].strip():
+            body.pop()
+        heading = f"## {program} — {dt.date.today().isoformat()}"
+        last = next((ln for ln in reversed(body) if ln.startswith("#")), None)
+        body += [] if last == heading else ["", heading]
+        product.parent.mkdir(parents=True, exist_ok=True)
+        product.write_text("\n".join(body + [f"- {t}" for t in kept]) + "\n", encoding="utf-8")
+    out = [f"{'would move' if dry_run else 'moved'} {len(kept)} open lines to {product}"]
+    if skipped:
+        out.append(f"skipped {skipped} lines already in {product}")
+    if closed := len(items) - len(open_here):
+        out.append(f"{'would drop' if dry_run else 'dropped'} {closed} closed lines with {source}")
+    return out, len(kept), skipped
+
+
 def close(graph: Graph, dry_run: bool = False, approval: str | None = None) -> list[str]:
     """Close the program: carry each node that is not DONE or DROPPED to backlog.md
-    as an open line, record the closeout in decisions.md, then delete graph.md,
-    history.md and nodes/, and backlog.md when it has no open line. decisions.md,
-    design.md and every other file stay. Returns one line per change."""
+    as an open line, record the closeout in decisions.md, move the open lines of
+    backlog.md to the product backlog (see product_backlog) when there is one, then
+    delete graph.md, history.md and nodes/, and backlog.md when it has no open line.
+    decisions.md, design.md and every other file stay. Returns one line per change."""
     run = load_run()
     if run is None:
         raise ValueError("close needs work_graph_run.py beside work_graph.py")
@@ -866,6 +927,7 @@ def close(graph: Graph, dry_run: bool = False, approval: str | None = None) -> l
     before = len(open_backlog_lines(root / BACKLOG))
     lines = run.ledger_lines(graph) if unfinished else graph.docs.get(DECISIONS)
     out: list[str] = []
+    added: list[str] = []
     if unfinished:
         added = [backlog_line(graph, r) for r in unfinished]
         out += [f"{'would add' if dry_run else 'added'} {r.id} {r.state} to {root / BACKLOG}" for r in unfinished]
@@ -886,9 +948,18 @@ def close(graph: Graph, dry_run: bool = False, approval: str | None = None) -> l
             while body and not body[-1].strip():
                 body.pop()
             (root / BACKLOG).write_text("\n".join(body + [""] * (old is None) + added) + "\n", encoding="utf-8")
-    out = ledger_summary(graph, unfinished, lines, before) + out
+    pending = [m.group(1).strip() for m in map(BACKLOG_ITEM_RE.match, added) if m] if dry_run else []
+    product = product_backlog(graph, run)
+    handed_off = product is not None and bool(open_backlog_lines(root / BACKLOG) or pending)
+    summary = ledger_summary(graph, unfinished, lines, before)
+    if handed_off:
+        moved, n, skipped = hand_off(root / BACKLOG, product, root.name, dry_run, pending)
+        summary.append(f"ledger: product backlog {product} · moved {n} · skipped {skipped}")
+        out += moved
+    out = summary + out
     targets = [root / GRAPH, root / HISTORY, root / NODES]
-    if (root / BACKLOG).is_file() and not unfinished and not open_backlog_lines(root / BACKLOG):
+    open_after = 0 if handed_off else len(open_backlog_lines(root / BACKLOG)) + (len(unfinished) if dry_run else 0)
+    if (root / BACKLOG).is_file() and not open_after:
         targets.append(root / BACKLOG)
     found = [t for t in targets if t.exists()]
     if not dry_run:

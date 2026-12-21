@@ -740,7 +740,7 @@ dependencies = [
 
 [[package]]
 name = "zed_act101"
-version = "2.9.11"
+version = "2.9.15"
 dependencies = [
  "zed_extension_api",
 ]

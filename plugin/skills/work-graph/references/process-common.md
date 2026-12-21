@@ -31,9 +31,9 @@ The operator defines the terms and "done". The author (controller in execution) 
 6. Gate 2 approves new rows.
 7. deliver-work closes the program, opens one PR and runs one CI round.
 
-Each stage reads only the artifacts of the stage before it and audits no earlier stage (files in format §1).
+Each stage reads only the artifacts of the stage before it and audits no earlier stage.
 
-State the size in one sentence. **Small** work fits one session: no design, graph or ledger file; implement test-first on a work branch, then run deliver-work (which runs the review) and list author calls in the PR body. **Standard** work runs the full line.
+State the size in one sentence. **Small** work fits one session: no design, graph or ledger file; implement test-first on a work branch, then run deliver-work, which runs the review, and list author calls in the PR body. **Standard** work runs the full line.
 
 ## 5. The decisions ledger
 
@@ -43,11 +43,11 @@ State the size in one sentence. **Small** work fits one session: no design, grap
 - States: `proposed` (author's recommendation, waits for a gate), `approved YYYY-MM-DD "<operator's words>"`, `open` (waits for the operator), `replaced by D<n>`.
 - Append-only: only State changes. A changed decision is a new row naming the replaced row.
 - D1 is `"The design and the graph as pushed"` and is never replaced (`decide --replaces D1` is refused): if rejected, correct the design/graph, then approve D1.
-- **Row test:** record a choice only when it changes what the operator gets or is expensive to reverse. Mechanics (structure, order, names, node size, test method, how to fix a finding) get no row and are never a question.
+- **Row test:** record a choice only when it changes what the operator gets or is expensive to reverse. Mechanics (structure, order, names, node size, test method, fixing a finding) get no row and are never a question.
 - Operator statements are decided: record `By operator`, `approved`; never re-ask.
 - Before Gate 1, unsettled choices are `proposed` rows with recommendations. In execution, the author decides, records a `proposed` row and continues; Gate 2 reviews it.
 - `open` rows are for merges or destructive/irreversible actions outside the work branch. Independent work continues; execution never calls a blocking question tool.
-- `decide`, `approve` and `check` accept `graph.md` or `decisions.md` directly (before `graph.md` exists or after `close` deletes it).
+- `decide`, `approve` and `check` accept `graph.md` or `decisions.md` directly, before it exists or after `close` deletes it.
 
 ## 6. The gates
 
@@ -61,7 +61,7 @@ Gate 1 ends plan-work; Gate 2 follows the review fix pass before the PR opens. W
 
 ## 7. The repo profile and the checks
 
-`docs/agents/profile.md` holds `keep-check`, `floor` and `test-count`; without it, `## Verification floor` in `graph.md` holds the floor. `REVIEW.md` holds repo review rules. Nodes run only scoped checks covering touched files. The full floor runs once on the final head after the fix pass, and again only if the head changes. On floor failure, fix what the work caused once and re-run; a remaining failure goes to triage (execute-work §3). A check executing zero tests is not a pass.
+`docs/agents/profile.md` holds `keep-check`, `floor`, `test-count` and `backlog` (the product backlog for `close`, or `none`); without it, `## Verification floor` in `graph.md` holds the floor. `REVIEW.md` holds repo review rules. Nodes run only scoped checks covering touched files. The full floor runs once on the final head after the fix pass, and again only if the head changes. On floor failure, fix what the work caused once and re-run; a remaining failure goes to triage (execute-work §3). A check executing zero tests is not a pass.
 
 ## 8. Capabilities
 
@@ -106,4 +106,4 @@ Every command takes `--dry-run`. Commands that commit (`start`, `keep`, `drop`, 
 | `brief <id> --kind implement\|triage`, `brief --kind review` | Prints pointer briefs (with spec and decisions). |
 | `report` | States, closed nodes, decisions, backlog, branch, reviewed head, floor, PR state. |
 | `archive` | Moves excess closed rows and old Log entries to `history.md`. |
-| `close [--approval "<words>"] [--sweep [--repo <dir>]]` | Prints ledger summary, carries unfinished nodes to `backlog.md`, deletes graph files (format §1); `--sweep` closes other unreferenced finished programs. |
+| `close [--approval "<words>"] [--sweep [--repo <dir>]]` | Prints ledger summary, carries unfinished nodes to `backlog.md`, hands open lines to the product backlog, deletes graph files (format §1); `--sweep` closes other unreferenced finished programs. |
