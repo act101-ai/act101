@@ -1,13 +1,13 @@
 ---
 name: execute-work
-description: Runs a work graph to completion, with each ready node implemented test-first in its own checkout, one whole-branch review with one fix pass, and Gate 2. Use when the operator asks to run, resume, continue or execute a plan, work loop, work graph or tracker ("run the graph", "resume the work loop", "continue the remediation loop", "execute the plan", "resume the work in docs/work/<program>/graph.md"), or for the quality loop ("run the quality loop", "continuous quality", "quality ratchet", "architecture ratchet", "keep auditing and refactoring").
+description: Runs a work graph to completion, with each ready node implemented test-first in its own checkout, one whole-branch review with one fix pass, and Gate 2. Use when the operator asks to run, resume, continue or execute a plan, work loop, work graph or tracker ("run the graph", "resume the work loop", "continue the remediation loop", "execute the plan", "resume the work in docs/work/<program>/graph.md").
 ---
 
 # Execute Work
 
 Runs an existing work graph: nodes, review and Gate 2. Does not plan or open a PR.
 
-Read `../work-graph/references/process-common.md` ("common §n") and `../work-graph/references/graph-format.md` ("format §n") once per session. If the session offers `work_begin`, `work_verdict` or `compact`, read `../work-graph/references/session-tools.md`. For the quality loop, read `../work-graph/references/quality-loop.md`. If the header has a **Findings:** line or `graph.md` holds more than 25 open rows, read `../work-graph/references/full-machinery.md`.
+Read `../work-graph/references/process-common.md` ("common §n") and `../work-graph/references/graph-format.md` ("format §n") once per session. If the session offers `work_begin`, `work_verdict` or `compact`, read `../work-graph/references/session-tools.md`.
 
 Execution asks the operator nothing: choices go in `decisions.md` (common §5).
 

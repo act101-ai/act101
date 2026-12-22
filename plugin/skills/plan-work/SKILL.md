@@ -21,7 +21,7 @@ Read `../work-graph/references/process-common.md` ("common §n") and `../work-gr
 
 5. **Assign capabilities** (common §8).
 
-6. **Write the header** (format §2) and **contracts** (format §4) from the templates. Open rows beyond 25 go to `backlog.md` (`../work-graph/references/full-machinery.md`).
+6. **Write the header** (format §2) and **contracts** (format §4) from the templates.
 
 7. **Record choices.** Each plan choice passing the row test is a `proposed` row via `decide` (common §5).
 
